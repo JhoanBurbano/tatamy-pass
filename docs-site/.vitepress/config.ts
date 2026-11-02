@@ -57,6 +57,12 @@ export default withMermaid(
     outDir: './dist',
     cacheDir: './.cache',
     cleanUrls: true,
+    // mermaid 11 importa `fastdom` (CommonJS). En `vitepress dev` hay que pre-empaquetarlos juntos
+    // o el navegador falla con "does not provide an export named 'default'".
+    vite: {
+      optimizeDeps: { include: ['mermaid', 'fastdom', '@braintree/sanitize-url', 'dayjs', 'debug', 'cytoscape', 'cytoscape-cose-bilkent'] },
+      ssr: { noExternal: ['mermaid', 'vitepress-plugin-mermaid'] }
+    },
     lastUpdated: false,
     rewrites: { 'README.md': 'index.md', '95-ADR/README.md': '95-ADR/index.md', '_plantillas/README.md': '_plantillas/index.md' },
     // Los enlaces al código (`../apps/...`) y a localhost no son páginas del sitio.
