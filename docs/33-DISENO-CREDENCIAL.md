@@ -61,7 +61,24 @@ El ID corto de Tatami Pass es `TP-2026-00428-C` (prefijo `idPrefix` + secuencial
 
 Una credencial se pierde, se fotografía y se presta. Por la **Ley 1581 de 2012** la organización decide qué imprime aunque la persona lo haya entregado: el documento y la EPS son datos personales; el contacto de emergencia es de un tercero. `privacy.printDocument`, `privacy.printEps` y `privacy.printEmergency` apagan cada dato en todos los PDF (el host no se lo pasa al renderer: `filterPersonForBadge`). Para el piloto van en `true` porque el equipo médico lo pidió; revísalo con el coordinador antes del lote grande. Los tres datos viven en la persona (`delegation`, `emergencyContact`, `eps`; el teléfono de emergencia se cifra en reposo como el documento) y llegan desde la inscripción online (sección "Contacto de emergencia y EPS", obligatoria si `registration.requireEmergencyContact`), desde SportData (columnas opcionales `Departamento`, `Contacto de emergencia`, `Teléfono de emergencia`, `EPS`, `Régimen`) o se editan en la ficha. Se purgan con el resto de datos personales a los 90 días.
 
-## 7. Límites y simplificaciones
+## 7. Modo arte: el diseño del diseñador como fondo
+
+Cuando el diseño final es una imagen (de un diseñador o generada con IA) y debe salir **idéntico**, la plantilla lleva `artwork` ([badge-template.ts](../packages/core/src/badge-template.ts) › `BadgeArtwork`) y el renderer deja de dibujar cabecera, franjas, recuadros y pie: pinta la imagen de cada lado y escribe encima **solo los datos de la persona** en cajas medidas en mm desde la esquina superior izquierda de la tarjeta.
+
+| Campo | Qué es |
+|---|---|
+| `bleedMm` | Cuánto se sale la imagen de la tarjeta por lado (su propio sangrado; ≥ el `--bleed` de la exportación). |
+| `front` | Fondo del anverso por rol (`COMP`, `COACH`…; `*` = resto). Cada rol puede tener su banda ya escrita en el arte. |
+| `back` | Fondo del reverso. |
+| `photo` | Caja de la foto y radio de sus esquinas (recorte tipo *cover*; sin foto, iniciales). |
+| `fields` | Caja del **valor** de cada campo por `key` (la etiqueta ya está en el arte). Una línea; si no cabe, dos más pequeñas. |
+| `valueColor` | Color de los valores. |
+| `roleBand` | Para roles cuyo fondo trae la banda vacía: caja del texto (alto = altura de mayúsculas), del icono, divisor opcional y `labels` por rol (`*` = el resto con el nombre del rol). Los roles sin entrada usan la banda del arte tal cual. |
+| `accreditation`, `qr`, `barcode` | Número impreso, QR (≥ 18 mm) y Code 128 del reverso (`null` = sin código). |
+
+Cómo preparar el arte: un PNG o JPG por lado a 300 ppp con la tarjeta de frente, sin perspectiva ni cinta, **sin datos** (recuadros vacíos con sus etiquetas), con el fondo extendido unos 3 mm más allá del borde y cada archivo ≤ 1 MB (JPG calidad 90 de 1.261 × 1.852 px pesa ~430 KB). Lo fijo del arte (p. ej. "Área de competencia / Zonas autorizadas") se imprime igual para todos: el acceso real lo decide el QR.
+
+## 8. Límites y simplificaciones
 
 - La plantilla completa (con assets) debe caber cómodamente en memoria: cada asset ≤ 1 MB y el cuerpo de la API ≤ 4 MB. Diez logos de 300 KB está bien; fotos de fondo de 5 MB no.
 - SVG se rasteriza con `sharp` (lo trae `apps/registration`); si no está, el logo se dibuja como un recuadro con su nombre. PNG y JPG se embeben tal cual.
@@ -71,6 +88,6 @@ Una credencial se pierde, se fotografía y se presta. Por la **Ley 1581 de 2012*
 - La vista previa se firma con una clave efímera: su QR da `UNKNOWN_KEY` en cualquier scanner.
 - `layout: 'duplex'` pone anverso y reverso en una hoja de 200 × 150 mm (útil para revisar o para impresoras sin dúplex); `'two-pages'` (por defecto en lotes) es una página por lado.
 
-## 8. Qué falta entregar para el diseño final
+## 9. Qué falta entregar para el diseño final
 
 Los logos de la plantilla por defecto son **placeholders** (SVG con el nombre): ITF, Federación, Alcaldía de Popayán, Secretaría de Deporte y Recreación y cuatro patrocinadores. La silueta de la catedral es un SVG geométrico simple. Para reemplazarlos: sube los PNG/SVG reales desde el panel con los mismos ids (`logo-itf`, `logo-federacion`, `logo-alcaldia`, `logo-secretaria`, `sponsor-1..4`, `skyline`) o edita la plantilla exportada.

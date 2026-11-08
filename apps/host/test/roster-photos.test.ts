@@ -156,6 +156,32 @@ describe('fotos locales e impresión', () => {
     expect([mm(trim.x), mm(trim.y), mm(trim.width), mm(trim.height)]).toEqual([3, 3, 100, 150]);
   });
 
+  it('en modo arte imprime sobre el fondo del diseñador: foto, campos, banda de otros roles, QR y código de barras', async () => {
+    const r = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+    const base = app.ctx.badgeTemplate.get();
+    const art = {
+      ...base,
+      assets: { ...base.assets, 'arte-a': { name: 'Anverso', mime: 'image/png' as const, dataBase64: PNG.toString('base64') }, 'arte-r': { name: 'Reverso', mime: 'image/png' as const, dataBase64: PNG.toString('base64') } },
+      artwork: {
+        bleedMm: 3.4, front: { COMP: 'arte-a', '*': 'arte-a' }, back: 'arte-r',
+        photo: { ...r(4, 44, 35, 43), radiusMm: 1.7 }, fields: { name: r(45, 48, 48, 8), club: r(45, 78, 48, 8) }, valueColor: '#14213D',
+        roleBand: { text: r(28, 93, 59, 7.5), icon: r(9.7, 92.5, 8.8, 8.8), divider: r(23.5, 93.5, 0.34, 6.8), labels: { COACH: 'ENTRENADOR', '*': '' } },
+        accreditation: r(10, 124, 46, 4), qr: r(70, 107, 21, 21), barcode: r(13.5, 96.4, 74, 12.7)
+      }
+    };
+    expect(app.ctx.badgeTemplate.save(art)).toEqual([]);
+    try {
+      const photoUrl = app.ctx.photos.save(PNG);
+      const comp = app.ctx.credentials.issue({ person: app.ctx.persons.upsert({ id: 'p-arte', firstName: 'Nombre Muy Largo Para Partir', lastName: 'En Dos Líneas De Texto', birthDate: '2010-01-01', club: 'Academia', photoUrl, source: 'import' }), roleCode: 'COMP' });
+      const coach = app.ctx.credentials.issue({ person: app.ctx.persons.upsert({ id: 'p-arte-2', firstName: 'Sin', lastName: 'Foto', birthDate: '1980-01-01', club: 'Academia', source: 'import' }), roleCode: 'COACH' });
+      const pdf = await PDFDocument.load(await credentialsPdf(app.ctx, [comp, coach], { bleedMm: 3 }));
+      const mm = (pt: number) => Math.round((pt * 25.4) / 72);
+      expect(pdf.getPages().map((p) => [mm(p.getWidth()), mm(p.getHeight())])).toEqual(Array(4).fill([106, 156]));
+    } finally {
+      app.ctx.badgeTemplate.reset();
+    }
+  });
+
   it('una persona puede tener varias credenciales (una por rol) y byPerson las devuelve todas', () => {
     const person = app.ctx.persons.upsert({ id: 'p-multi', firstName: 'Mari', lastName: 'Rol', birthDate: '2000-01-01', club: 'X', source: 'sportdata' });
     const zones = unionZones(['COMP', 'JUR'], app.ctx.config);

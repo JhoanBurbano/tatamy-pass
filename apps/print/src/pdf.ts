@@ -3,18 +3,20 @@
  * anverso y el reverso con pdf-lib: franjas diagonales, cabecera, foto, campos,
  * banda del rol, acceso, acreditación, QR, pie de logos; y en el reverso el
  * recuadro de información, contacto de emergencia, EPS, patrocinadores y Code 128.
+ * En modo arte (`template.artwork`) el fondo es la imagen del diseñador y solo se
+ * escriben los datos de la persona en las cajas que indica la plantilla.
  * Medidas en milímetros desde la esquina superior izquierda de cada tarjeta.
  *
  * `layout: 'two-pages'` → una página por lado; `'duplex'` → una página de doble
  * ancho con anverso a la izquierda y reverso a la derecha.
  */
 import {
-  PDFDocument, PDFPage, clip, closePath, endPath, lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb, type PDFFont, type PDFImage, type RGB
+  PDFDocument, PDFPage, appendBezierCurve, clip, closePath, endPath, lineTo, moveTo, popGraphicsState, pushGraphicsState, rgb, type PDFFont, type PDFImage, type RGB
 } from 'pdf-lib';
 import QRCode from 'qrcode';
 import {
-  accessText, badgeTextsFromConfig, code128Bars, defaultBadgeTemplate, displayCredentialId, encodeCode128B, resolveBadgeFields, roleBandStyle,
-  type BadgeIcon, type BadgePersonData, type BadgeTemplate, type Credential, type EventConfig
+  accessText, artworkFrontAsset, badgeTextsFromConfig, code128Bars, defaultBadgeTemplate, displayCredentialId, encodeCode128B, resolveBadgeFields, roleBandStyle,
+  type BadgeArtwork, type BadgeIcon, type BadgePersonData, type BadgeRect, type BadgeTemplate, type Credential, type EventConfig
 } from '@tatami/core';
 import { AssetCache, type Embedded } from './assets.js';
 import { loadFonts, type BadgeFonts } from './fonts.js';
@@ -177,6 +179,20 @@ class Card {
   }
 }
 
+/** Recorta con un rectángulo de esquinas redondeadas (mm). Cierra con `popGraphicsState`. */
+function roundedClip(c: Card, r: BadgeRect, radiusMm: number) {
+  const x0 = c.x(r.x), x1 = c.x(r.x + r.w), y1 = c.top(r.y), y0 = c.top(r.y + r.h);
+  const k = Math.min(radiusMm * MM, (x1 - x0) / 2, (y1 - y0) / 2), q = k * 0.5523;
+  c.page.pushOperators(
+    pushGraphicsState(),
+    moveTo(x0 + k, y0), lineTo(x1 - k, y0), appendBezierCurve(x1 - k + q, y0, x1, y0 + k - q, x1, y0 + k),
+    lineTo(x1, y1 - k), appendBezierCurve(x1, y1 - k + q, x1 - k + q, y1, x1 - k, y1),
+    lineTo(x0 + k, y1), appendBezierCurve(x0 + k - q, y1, x0, y1 - k + q, x0, y1 - k),
+    lineTo(x0, y0 + k), appendBezierCurve(x0, y0 + k - q, x0 + k - q, y0, x0 + k, y0),
+    closePath(), clip(), endPath()
+  );
+}
+
 /** Embebe una foto JPEG o PNG; `undefined` si los bytes no son ninguno de los dos o están dañados. */
 async function embedPhoto(doc: PDFDocument, bytes: Uint8Array | undefined): Promise<PDFImage | undefined> {
   if (!bytes?.length) return undefined;
@@ -277,9 +293,103 @@ async function footer(c: Card, assets: AssetCache, logos: string[], yTop: number
   }
 }
 
+
+// ---------- modo arte (fondo del diseñador + datos encima) ----------
+
+/** Pinta el fondo de arte cubriendo la tarjeta y su propio sangrado. */
+async function artBackground(c: Card, assets: AssetCache, art: BadgeArtwork, assetId: string | undefined) {
+  if (!assetId) return;
+  const bg = await assets.get(assetId);
+  if (bg.kind !== 'image') return;
+  const b = art.bleedMm;
+  c.page.drawImage(bg.image, { x: c.x(-b), y: c.top(c.h + b), width: (c.w + 2 * b) * MM, height: (c.h + 2 * b) * MM });
+}
+
+/** Valor dentro de su caja: una línea centrada en alto; si no cabe, dos líneas más pequeñas. */
+function artValue(c: Card, value: string, r: BadgeRect, font: PDFFont, color: RGB) {
+  const maxPt = Math.min(15, r.h * MM * 0.62);
+  const one = c.fit(value, font, r.w, maxPt, 10);
+  if (c.width(value, font, one) <= r.w * MM) {
+    c.page.drawText(c.safe(value), { x: c.x(r.x), y: c.top(r.y + r.h / 2) - one * 0.36, size: one, font, color });
+    return;
+  }
+  const size = Math.min(maxPt * 0.78, 11);
+  const lines = c.wrap(value, font, size, r.w, 2);
+  const lh = size * 1.02;
+  const mid = c.top(r.y + r.h / 2);
+  lines.forEach((l, i) => c.page.drawText(l, { x: c.x(r.x), y: mid + lh / 2 - size * 0.36 - i * lh, size: c.fit(l, font, r.w, size, 7), font, color }));
+}
+
+async function frontArt(c: Card, doc: PDFDocument, assets: AssetCache, cred: PrintableCredential, config: EventConfig, art: BadgeArtwork) {
+  const { t, fonts } = c;
+  const ink = hex(art.valueColor);
+  c.clipStart();
+  c.paper();
+  await artBackground(c, assets, art, artworkFrontAsset(art, cred.roleCode));
+  // foto con esquinas redondeadas; sin foto, iniciales
+  const image = await embedPhoto(doc, cred.photo);
+  const p = art.photo;
+  if (image) {
+    roundedClip(c, p, p.radiusMm);
+    c.cover(image, p.x, p.y, p.w, p.h);
+    c.page.pushOperators(popGraphicsState());
+  } else {
+    const initials = cred.displayName.split(' ').slice(0, 2).map((s) => s[0] ?? '').join('').toUpperCase();
+    c.text(initials, p.x + p.w / 2, p.y + p.h / 2 - 5, 20, fonts.display, hex(t.colors.muted), { align: 'center' });
+  }
+  // campos
+  for (const f of resolveBadgeFields(t, cred, cred.person, config)) {
+    const r = art.fields[f.key];
+    if (r && f.value) artValue(c, f.value, r, fonts.displayBold, ink);
+  }
+  // banda del rol (solo si el arte de este rol la trae vacía)
+  const band = roleBandStyle(t, cred.roleCode, config);
+  // `*` solo cubre a los roles que usan el fondo genérico (sin fondo propio en `artwork.front`)
+  const generic = !(cred.roleCode in art.front);
+  const label = art.roleBand.labels[cred.roleCode] ?? (generic && '*' in art.roleBand.labels ? band.name : undefined);
+  if (label) {
+    const ic = art.roleBand.icon;
+    if (band.icon !== 'none') c.icon(band.icon, ic.x, ic.y, Math.min(ic.w, ic.h), WHITE);
+    const d = art.roleBand.divider;
+    if (d) c.rect(d.x, d.y, d.w, d.h, { color: WHITE });
+    const r = art.roleBand.text;
+    const size = c.fit(label, fonts.display, r.w, r.h * MM / 0.7, 12);
+    c.page.drawText(c.safe(label), { x: c.x(r.x), y: c.top(r.y + r.h), size, font: fonts.display, color: WHITE });
+  }
+  // acreditación y QR
+  const a = art.accreditation;
+  c.text(displayCredentialId(cred.id, t.credentialDisplay.prefix), a.x, a.y, Math.min(14, a.h * MM * 0.95), fonts.displayBold, ink, { maxMm: a.w });
+  const qr = await qrImage(doc, cred.token);
+  const side = Math.min(art.qr.w, art.qr.h);
+  c.page.drawImage(qr, { x: c.x(art.qr.x + (art.qr.w - side) / 2), y: c.top(art.qr.y + (art.qr.h + side) / 2), width: side * MM, height: side * MM });
+  c.clipEnd();
+}
+
+async function backArt(c: Card, assets: AssetCache, cred: PrintableCredential, art: BadgeArtwork) {
+  const { t, fonts } = c;
+  const ink = hex(art.valueColor);
+  c.clipStart();
+  c.paper();
+  await artBackground(c, assets, art, art.back);
+  const r = art.barcode;
+  if (r) {
+    const shown = displayCredentialId(cred.id, t.credentialDisplay.prefix);
+    const barsH = r.h * 0.5, textPt = Math.min(9, r.h * MM * 0.2);
+    try {
+      const code = encodeCode128B(shown);
+      const module = Math.min(0.38, (r.w - 10) / code.modules);
+      const x0 = r.x + (r.w - code.modules * module) / 2;
+      for (const bar of code128Bars(code)) c.rect(x0 + bar.x * module, r.y + r.h * 0.16, bar.w * module, barsH, { color: ink });
+    } catch { /* ID con caracteres raros: solo texto */ }
+    c.text(shown, r.x + r.w / 2, r.y + r.h * 0.16 + barsH + 0.8, textPt, fonts.displayBold, ink, { align: 'center' });
+  }
+  c.clipEnd();
+}
+
 // ---------- anverso ----------
 
 async function front(c: Card, doc: PDFDocument, assets: AssetCache, cred: PrintableCredential, config: EventConfig) {
+  if (c.t.artwork) return frontArt(c, doc, assets, cred, config, c.t.artwork);
   const { t, fonts } = c;
   const primary = hex(t.colors.primary), accent = hex(t.colors.accent), text = hex(t.colors.text), muted = hex(t.colors.muted);
   const border = rgb(0.86, 0.88, 0.92);
@@ -364,6 +474,7 @@ async function front(c: Card, doc: PDFDocument, assets: AssetCache, cred: Printa
 // ---------- reverso ----------
 
 async function back(c: Card, assets: AssetCache, cred: PrintableCredential, config: EventConfig) {
+  if (c.t.artwork) return backArt(c, assets, cred, c.t.artwork);
   const { t, fonts } = c;
   const primary = hex(t.colors.primary), accent = hex(t.colors.accent), text = hex(t.colors.text), muted = hex(t.colors.muted);
   const border = rgb(0.86, 0.88, 0.92);

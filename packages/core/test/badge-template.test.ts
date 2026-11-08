@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  accessText, badgeTextsFromConfig, defaultBadgeTemplate, displayCredentialId, eventDateLine, filterPersonForBadge, resolveBadgeFields, roleBandStyle, validateBadgeTemplate, type BadgeTemplate
+  accessText, artworkFrontAsset, badgeTextsFromConfig, defaultBadgeTemplate, displayCredentialId, eventDateLine, filterPersonForBadge, resolveBadgeFields, roleBandStyle, validateBadgeTemplate, type BadgeArtwork, type BadgeTemplate
 } from '../src/badge-template.js';
 import { createDefaultConfig, resolveZones } from '../src/default-config.js';
 import { formatCredentialId } from '../src/credential-id.js';
@@ -84,6 +84,51 @@ describe('validateBadgeTemplate', () => {
     bad.back.infoBox.items[0].text = 'x'.repeat(200);
     bad.background.imageAsset = 'nope';
     expect(validateBadgeTemplate(bad).map((e) => e.path)).toEqual(expect.arrayContaining(['front.fields[0].labelColor', 'front.fields[1].source', 'front.fields[2].key', 'front.roleBand.icons.COMP', 'back.infoBox.items[0].text', 'background.imageAsset']));
+  });
+});
+
+describe('modo arte', () => {
+  const r = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+  const withArt = (): BadgeTemplate & { artwork: BadgeArtwork } => {
+    const t = defaultBadgeTemplate();
+    t.assets['arte-a'] = { name: 'Anverso', mime: 'image/jpeg', dataBase64: 'AAAA' };
+    t.assets['arte-r'] = { name: 'Reverso', mime: 'image/jpeg', dataBase64: 'AAAA' };
+    return {
+      ...t,
+      artwork: {
+        bleedMm: 3.4, front: { COMP: 'arte-a', '*': 'arte-a' }, back: 'arte-r',
+        photo: { ...r(4, 44, 35, 43), radiusMm: 1.7 }, fields: { name: r(45, 48, 48, 8) }, valueColor: '#14213D',
+        roleBand: { text: r(28, 93, 59, 7.5), icon: r(9.7, 92.5, 8.8, 8.8), divider: null, labels: { COACH: 'ENTRENADOR' } },
+        accreditation: r(10, 124, 46, 4), qr: r(70, 107, 21, 21), barcode: null
+      }
+    };
+  };
+
+  it('acepta un arte completo y elige el fondo por rol con * como respaldo', () => {
+    const t = withArt();
+    expect(validateBadgeTemplate(t)).toEqual([]);
+    expect(artworkFrontAsset(t.artwork, 'COMP')).toBe('arte-a');
+    expect(artworkFrontAsset(t.artwork, 'JUR')).toBe('arte-a');
+    delete t.artwork.front['*'];
+    expect(artworkFrontAsset(t.artwork, 'JUR')).toBeUndefined();
+  });
+
+  it('explica cada error del arte', () => {
+    const t = withArt();
+    t.artwork.bleedMm = 20;
+    t.artwork.front = { COMP: 'no-existe' };
+    t.artwork.back = 'tampoco';
+    t.artwork.photo = { ...r(90, 44, 35, 43), radiusMm: 1 };
+    t.artwork.fields = { name: r(0, 0, -1, 5) };
+    t.artwork.valueColor = 'azul';
+    t.artwork.roleBand = { ...t.artwork.roleBand, divider: r(0, 0, 0, 0), labels: 'x' as never };
+    t.artwork.qr = r(70, 107, 15, 15);
+    t.artwork.barcode = { x: 'a' } as never;
+    const paths = validateBadgeTemplate(t).map((e) => e.path);
+    expect(paths).toEqual(expect.arrayContaining(['artwork.bleedMm', 'artwork.front.COMP', 'artwork.back', 'artwork.photo', 'artwork.fields.name', 'artwork.valueColor', 'artwork.roleBand.divider', 'artwork.roleBand.labels', 'artwork.qr', 'artwork.barcode']));
+    expect(validateBadgeTemplate({ ...withArt(), artwork: 'x' }).map((e) => e.path)).toEqual(['artwork']);
+    const empty = validateBadgeTemplate({ ...withArt(), size: undefined, artwork: { front: {}, roleBand: 1 } }).map((e) => e.path);
+    expect(empty).toEqual(expect.arrayContaining(['artwork.bleedMm', 'artwork.front', 'artwork.back', 'artwork.fields', 'artwork.roleBand', 'artwork.accreditation']));
   });
 });
 
