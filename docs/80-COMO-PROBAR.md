@@ -60,7 +60,7 @@ curl -s localhost:8787/audit -H "authorization: Bearer $TOKEN" | jq .verificatio
 curl -s -X POST localhost:8787/backup/snapshot -H "authorization: Bearer $TOKEN" | jq   # VACUUM INTO backups/
 ```
 
-Variables de entorno útiles: `PORT`, `TP_DB_PATH`, `TP_KEYS_DIR`, `TP_KEY_PASSPHRASE` (obligatoria en producción; cifra la clave Ed25519 en `keys/signing.enc.json` **y** deriva la clave de los campos sensibles, §2.3), `TP_EVENT_CONFIG` (ruta a `event.config.json`), `TP_BADGE_TEMPLATE` (ruta a `badge-template.json`; por defecto junto a la base, [33](./33-DISENO-CREDENCIAL.md)), `TP_CLOUD_URL` / `TP_CLOUD_KEY` / `TP_CLOUD_INTERVAL_MIN` (actualización desde la nube, §8), `TP_BACKUPS_DIR` / `TP_BACKUPS_DIR_2` / `TP_BACKUP_INTERVAL_MIN` / `TP_BACKUP_KEEP` (copias, §2.4), `TP_ROLE` / `TP_PRIMARY_URL` / `TP_REPLICA_KEY` (equipo de respaldo, §2.2), `TP_RETENTION_DAYS` (purga, §2.5), `TP_SQLITE_NATIVE_BINDING` (ruta a un `better_sqlite3.node` compilado para otro runtime; solo la usa la app de escritorio, [86 §7](./86-APP-ESCRITORIO.md)).
+Variables de entorno útiles: `PORT`, `TP_DB_PATH`, `TP_KEYS_DIR`, `TP_KEY_PASSPHRASE` (obligatoria en producción; cifra la clave Ed25519 en `keys/signing.enc.json` **y** deriva la clave de los campos sensibles, §2.3), `TP_EVENT_CONFIG` (ruta a `event.config.json`), `TP_BADGE_TEMPLATE` (ruta a `badge-template.json`; por defecto junto a la base, [33](./33-DISENO-CREDENCIAL.md)), `TP_PHOTOS_DIR` (fotos cargadas desde archivo; por defecto `photos/` junto a la base, §5.2), `TP_CLOUD_URL` / `TP_CLOUD_KEY` / `TP_CLOUD_INTERVAL_MIN` (actualización desde la nube, §8), `TP_BACKUPS_DIR` / `TP_BACKUPS_DIR_2` / `TP_BACKUP_INTERVAL_MIN` / `TP_BACKUP_KEEP` (copias, §2.4), `TP_ROLE` / `TP_PRIMARY_URL` / `TP_REPLICA_KEY` (equipo de respaldo, §2.2), `TP_RETENTION_DAYS` (purga, §2.5), `TP_SQLITE_NATIVE_BINDING` (ruta a un `better_sqlite3.node` compilado para otro runtime; solo la usa la app de escritorio, [86 §7](./86-APP-ESCRITORIO.md)).
 
 ### 2.1 Panel del host (`/admin`)
 
@@ -299,6 +299,30 @@ npm run print -w apps/print -- lote.json out/lote.pdf apps/host/event.config.jso
 
 Automático: `npx playwright test tc-110 -w e2e` (deja capturas en `design/screenshots/badge-*.png`); unitario `apps/host/test/badge-template.test.ts` y `packages/core/test/badge-template.test.ts`, `code128.test.ts`.
 
+### 5.2 Carga desde archivos y exportación para imprenta (sin nube)
+
+Cuando la nómina llega en Excel y las fotos en carpetas (p. ej. el Nacional 2026), se carga directo al host:
+
+```bash
+cd apps/host
+# Con el host detenido. Misma base, claves y passphrase que usará el host del evento (.env fuera de git,
+# cargado en un subshell para que la passphrase no quede en la terminal).
+( set -a; . data/<evento>/.env; set +a; npm run import:roster -- --llaves "<Llaves.xlsx>" --fotos "<carpeta>" --dry-run )  # simula
+( set -a; . data/<evento>/.env; set +a; npm run import:roster -- --llaves "<Llaves.xlsx>" --fotos "<carpeta>" )            # carga
+( set -a; . data/<evento>/.env; set +a; npm run export:badges -- --out data/<evento>/acrilico --bleed 3 )                  # un PDF por credencial
+```
+
+Los dos comandos se niegan a correr sin `TP_KEY_PASSPHRASE` y `TP_DB_PATH` (así nunca firman con la clave de desarrollo) o contra una base de respaldo, y antes de escribir dicen qué base y qué clave (`kid`) usan. Antes de exportar, confirma que todas las credenciales tienen las fechas del evento: `sqlite3 <base> "SELECT valid_from, valid_to, COUNT(*) FROM credentials GROUP BY 1,2"` debe dar una sola fila; si no, re-emite las que no cuadren (las fechas van firmadas en el QR).
+
+- **Excel**: se toma la hoja con encabezados `Apellidos`, `Nombres`, `Academia`, `Documento`, `Fecha de nacimiento` (y `Cat. …` si hay) que más filas tenga.
+- **Fotos**: `Competidores/<academia>/<Apellidos Nombres> - <documento>.jpg`, `Coach y jueces/<academia>/<Coach|Juez> - <Nombre> - <documento>.jpg` y `SIN_FOTO.txt` (coaches y jueces sin foto). Se corrigen la rotación y el recorte (5:7, 600 × 840) con `sharp`.
+- **Una persona, varios roles**: se une por documento. Quien es competidor y coach o juez recibe una credencial por rol, y todas llevan la unión de las zonas de sus roles. Si un coach o juez tiene el mismo nombre que un competidor pero otro documento, el reporte lo avisa y no los une.
+- **Idempotente**: volver a correrlo actualiza nombres y fotos y solo emite las credenciales de roles nuevos. Si las zonas de una credencial ya emitida cambian, el reporte pide re-emitirla.
+- **Reporte**: `import-report.txt` junto a la base (sin documento, sin foto, posibles duplicados). Tiene datos personales.
+- **Exportación**: `<rol>/<academia>/<número> - <nombre>.pdf` con anverso y reverso; con `--bleed 3` la página mide 106 × 156 mm, con fondo y franjas hasta el borde y `TrimBox` en 100 × 150 mm (la línea de corte). `indice.csv` lista número, nombre, rol, academia, si tiene foto y archivo. Filtros: `--rol COMP`, `--academia "…"`.
+- **Llevarlo al host del evento**: la base, `keys/signing.enc.json` y la carpeta `photos/` (ver [86 §2.6](./86-APP-ESCRITORIO.md)); la passphrase **por otro canal** (gestor de contraseñas, sobre del Administrador), nunca en la misma USB. Los QR impresos solo valen con **esa** clave.
+- **Consentimiento**: las personas cargadas así quedan con `source=import`; antes de cargar hace falta el acta del comité de [40 §6.3](./40-SEGURIDAD-ISO27001.md).
+
 ## 6. Qué mirar en CI
 
 `.github/workflows/ci.yml` (Node 20, caché de npm):
@@ -376,7 +400,7 @@ Del lado del scanner el equivalente ya existe: la PWA hace polling al host cada 
 | Host standby / `tatami promote` | Replicación en caliente | Implementado: `TP_ROLE=standby` replica cada 10 s (§2.2) y se promueve desde el panel o `npm run promote` | La promoción no desactiva al primario viejo: no lo vuelvas a arrancar como principal. No hay failover automático ni mDNS integrado. |
 | Fallback de cámara `@zxing/browser` | Sí | Implementado (`apps/scanner/src/camera.ts`): nativo si existe `BarcodeDetector`, si no ZXing (chunk lazy) | — |
 | Playwright e2e | Sí | Implementado (`e2e/`, 44 pruebas trazadas a TC, flujo maestro @smoke, standby, backup/restore, purga, paneles, a11y, @perf; §10) | Un solo navegador (Chromium) y specs en serie porque comparten el host. Sin cámara real (modo prueba `__tpScan`). |
-| Foto en credencial | Foto real | La inscripción sube y recorta la foto (disco en dev, Vercel Blob en producción) y la exporta como `photoUrl`; el scanner la muestra si existe; el PDF usa iniciales | Falta que el PDF descargue la foto. |
+| Foto en credencial | Foto real | La inscripción sube y recorta la foto (disco en dev, Vercel Blob en producción) y la exporta como `photoUrl`; la carga desde archivos (§5.2) la guarda en el host (`/photos/<nombre aleatorio>`). El scanner la muestra y el PDF la imprime si es una foto del host | Las fotos de Vercel Blob todavía no se descargan para el PDF (salen iniciales). La carpeta `photos/` no viaja en las copias `VACUUM INTO` ni en la réplica: cópiala a mano a la USB y al respaldo. |
 | Nube → host sync | HTTPS mismo protocolo | Pull de inscripciones aprobadas (`/api/export` → `POST /sync/cloud/pull`, botón + periódico) y, tras cada pull exitoso, el host **reporta** a la nube los IDs/versiones/estados emitidos (`POST /api/host-report`, idempotente, solo lo que cambió; si falla se reintenta en el siguiente pull; `GET /sync/cloud/status.lastReport`). Es lo que activa la credencial digital del participante. La clave de firma se comparte como indica `apps/host/.env.example` | La aprobación se hace en el panel de la nube (`/panel`); `POST /api/approve` con `x-tatami-key` queda para scripts. Los acompañantes no tienen fecha de nacimiento (se guarda `1900-01-01` como marcador en el host). |
 | Purga a 90 días | Automática | Implementada: job diario + botón con doble confirmación (§2.5) | Borra PII de todo el evento de una vez (no por persona). Las copias de seguridad anteriores a la purga siguen conteniendo PII cifrada: destrúyelas con acta. |
 | Copias de seguridad | `VACUUM INTO` cada 5 min a USB LUKS + standby + nube | Snapshot cada 5 min a dos carpetas (`TP_BACKUPS_DIR_2` = la USB) con rotación 48 + 1/hora, verificación y restauración (§2.4) | El cifrado LUKS de la USB y la subida a la nube son del sistema operativo / del técnico, no del host. |

@@ -178,8 +178,8 @@ export interface Person {
   emergencyContact?: EmergencyContact;
   /** EPS (reverso de la credencial). */
   eps?: Eps;
-  /** Origen del registro: inscripción online o importación SportData. */
-  source: 'online' | 'sportdata' | 'seed';
+  /** Origen del registro: inscripción online, importación SportData (nube) o carga desde archivo en el host (`import`, consentimiento según acta del comité, docs/40 §6.3). */
+  source: 'online' | 'sportdata' | 'seed' | 'import';
   externalId?: string;
   /** Si es acompañante: id de la credencial o inscripción del participante al que acompaña. */
   companionOf?: string | null;

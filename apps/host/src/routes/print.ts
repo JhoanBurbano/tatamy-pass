@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { CredentialRow } from '../repos.js';
+import { credentialsPdf } from '../printing.js';
 import { PRINTERS, type RouteModule } from './shared.js';
 
 const run = promisify(execFile);
@@ -33,14 +34,7 @@ export const registerPrintRoutes: RouteModule = (app, ctx, g) => {
   type Layout = 'two-pages' | 'duplex';
   const layoutOf = (v: unknown): Layout => (v === 'duplex' ? 'duplex' : 'two-pages');
 
-  /** Credenciales + datos de la persona filtrados por la privacidad de la plantilla. */
-  const printable = (creds: CredentialRow[], template: BadgeTemplate) => creds.map((c) => ({ ...c, person: filterPersonForBadge(template, ctx.persons.byId(c.personId)) }));
-
-  const pdfFor = async (creds: CredentialRow[], layout: Layout = 'two-pages') => {
-    const { buildCredentialsPdf } = await import('@tatami/print/dist/pdf.js');
-    const template = ctx.badgeTemplate.get();
-    return buildCredentialsPdf(printable(creds, template), ctx.config, { template, layout });
-  };
+  const pdfFor = (creds: CredentialRow[], layout: Layout = 'two-pages') => credentialsPdf(ctx, creds, { layout });
 
   /** Lotes de impresión creados. */
   app.get('/print/batches', { preHandler: g.requireUser([...PRINTERS, 'AUDITOR']) }, async () => ctx.batches.all());

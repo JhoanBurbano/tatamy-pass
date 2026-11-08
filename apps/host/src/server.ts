@@ -4,7 +4,7 @@
  * `routes/*.ts` agrupadas por tema. El panel (`apps/host-admin`) se sirve
  * estático en `/admin` desde el mismo origen.
  */
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
@@ -33,6 +33,8 @@ import { registerReportRoutes } from './routes/reports.js';
 import { registerAuditRoutes } from './routes/audit.js';
 import { registerSystemRoutes } from './routes/system.js';
 import { registerRadioRoutes } from './routes/radio.js';
+import { registerPhotoRoutes } from './routes/photos.js';
+import { PhotoStore, photosDir } from './photos.js';
 import { RadioHub } from './radio.js';
 import type { Guards } from './routes/shared.js';
 
@@ -40,6 +42,8 @@ const ADMIN_DIR = join(HOST_ROOT, 'public', 'admin');
 
 export interface AppOptions {
   dbPath?: string;
+  /** Carpeta de fotos de credencial (por defecto `photos/` junto a la base). */
+  photosDir?: string;
   config?: EventConfig;
   /** Ruta donde se persiste event.config.json al guardar desde el panel. `null` = no persistir (tests). */
   configPath?: string | null;
@@ -47,7 +51,8 @@ export interface AppOptions {
   backupsDir?: string;
   /** Segundo destino de copias (USB). Por defecto TP_BACKUPS_DIR_2. */
   backupsDir2?: string | null;
-  logger?: boolean;
+  /** `true` o las opciones del logger de Fastify (p. ej. serializadores). */
+  logger?: boolean | FastifyServerOptions['logger'];
   /** Nube (apps/registration). Por defecto se lee de TP_CLOUD_URL / TP_CLOUD_KEY / TP_CLOUD_INTERVAL_MIN. */
   cloud?: CloudSettings;
   /** Modo del host. Por defecto `meta.hostMode` o TP_ROLE (primary). */
@@ -77,6 +82,8 @@ export interface AppContext {
   meta: MetaRepo;
   /** Plantilla de la credencial impresa (ADR-0009). */
   badgeTemplate: BadgeTemplateStore;
+  /** Fotos de credencial cargadas desde archivo (`/photos/<nombre>`). */
+  photos: PhotoStore;
   backupsDir: string;
   backupsDir2: string | null;
   configPath: string | null;
@@ -109,6 +116,7 @@ export function createContext(opts: AppOptions = {}): AppContext {
     users: new UserRepo(db), persons: new PersonRepo(db, cipher), credentials: new CredentialRepo(db, config, key),
     devices: new DeviceRepo(db), scans: new ScanEventRepo(db), audit: new AuditRepo(db), alerts: new AlertRepo(db), batches: new PrintBatchRepo(db), meta,
     badgeTemplate: new BadgeTemplateStore(templatePath),
+    photos: new PhotoStore(opts.photosDir ?? process.env.TP_PHOTOS_DIR ?? photosDir(dbPath)),
     backupsDir: opts.backupsDir ?? process.env.TP_BACKUPS_DIR ?? join(process.cwd(), 'backups'),
     backupsDir2: opts.backupsDir2 === undefined ? backupSettingsFromEnv().dir2 : opts.backupsDir2,
     configPath, replicaKey: opts.replicaKey ?? process.env.TP_REPLICA_KEY, startedAt: new Date().toISOString(),
@@ -232,6 +240,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance &
   registerAuditRoutes(app, ctx, guards);
   registerSystemRoutes(app, ctx, guards);
   registerRadioRoutes(app, ctx, guards);
+  registerPhotoRoutes(app, ctx, guards);
 
   app.addHook('onClose', async () => { ctx.radio.stop(); ctx.cloud.stopScheduler(); ctx.replica.stop(); ctx.backups.stop(); ctx.purge.stop(); });
   return app;

@@ -296,6 +296,11 @@ export class CredentialRepo {
     return r ? rowToCredential(r) : undefined;
   }
 
+  /** Todas las credenciales de una persona (una por rol cuando tiene varios), de la más antigua a la más nueva. */
+  byPerson(personId: string): CredentialRow[] {
+    return (this.db.prepare('SELECT * FROM credentials WHERE person_id = ? ORDER BY seq').all(personId) as Record<string, unknown>[]).map(rowToCredential);
+  }
+
   /** Acompañantes ligados a la credencial de un participante. */
   companionsOf(credentialId: string): CredentialRow[] {
     return (this.db.prepare('SELECT * FROM credentials WHERE companion_of = ? ORDER BY seq').all(credentialId) as Record<string, unknown>[]).map(rowToCredential);

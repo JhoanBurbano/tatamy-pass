@@ -145,6 +145,8 @@ export class SyncClient {
 
   async pullSnapshot(dev: DeviceSettings) {
     const res = await this.api<{ config: EventConfig; credentials: Credential[]; revocations: RevocationEntry[]; serverTime: string }>(dev, '/sync/snapshot');
+    // Fotos guardadas en el host (`/photos/…`): la URL es relativa al host, no a la PWA.
+    res.body.credentials = res.body.credentials.map((c) => (c.photoUrl?.startsWith('/') ? { ...c, photoUrl: absolutePhotoUrl(c.photoUrl, dev.hostUrl) } : c));
     await replaceSnapshot(res.body);
     await setSetting('clockSkewMs', estimateSkewMs(res.body.serverTime, res.sentAt, res.receivedAt));
     // Fotos a la caché en segundo plano (solo en el navegador; no bloquea el sync).
@@ -156,6 +158,11 @@ export class SyncClient {
 }
 
 export const syncClient = new SyncClient();
+
+/** `/photos/x.jpg` + `https://10.10.0.2:8443/` → `https://10.10.0.2:8443/photos/x.jpg`. */
+export function absolutePhotoUrl(path: string, hostUrl: string): string {
+  return `${hostUrl.replace(/\/$/, '')}${path}`;
+}
 
 function hostError(body: { error?: string }, status: number): string {
   return body.error ?? `El host respondió ${status}`;

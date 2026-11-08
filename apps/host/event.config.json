@@ -2,8 +2,8 @@
   "eventId": "nac2026",
   "name": "Campeonato Nacional de Taekwondo ITF 2026",
   "idPrefix": "TP-2026",
-  "startDate": "2026-11-20",
-  "endDate": "2026-11-22",
+  "startDate": "2026-11-14",
+  "endDate": "2026-11-16",
   "utcOffsetMinutes": -300,
   "zones": [
     {

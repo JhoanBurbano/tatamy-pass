@@ -46,3 +46,11 @@ describe('caché de fotos', () => {
     expect(again).toBe(0);
   });
 });
+
+describe('absolutePhotoUrl', () => {
+  it('resuelve las fotos guardadas en el host contra su dirección, con o sin barra final', async () => {
+    const { absolutePhotoUrl } = await import('../src/sync.js');
+    expect(absolutePhotoUrl('/photos/abc.jpg', 'https://10.10.0.2:8443/')).toBe('https://10.10.0.2:8443/photos/abc.jpg');
+    expect(absolutePhotoUrl('/photos/abc.jpg', 'http://localhost:8787')).toBe('http://localhost:8787/photos/abc.jpg');
+  });
+});

@@ -65,7 +65,8 @@ Una credencial se pierde, se fotografía y se presta. Por la **Ley 1581 de 2012*
 
 - La plantilla completa (con assets) debe caber cómodamente en memoria: cada asset ≤ 1 MB y el cuerpo de la API ≤ 4 MB. Diez logos de 300 KB está bien; fotos de fondo de 5 MB no.
 - SVG se rasteriza con `sharp` (lo trae `apps/registration`); si no está, el logo se dibuja como un recuadro con su nombre. PNG y JPG se embeben tal cual.
-- La foto del participante todavía no se imprime (recuadro con iniciales); ver [80 §9](./80-COMO-PROBAR.md).
+- La foto se imprime si es una foto guardada en el host (carga desde archivos, [80 §5.2](./80-COMO-PROBAR.md)): llena el recuadro y recorta lo que sobra, centrada. Sin foto (o fotos de Vercel Blob, aún no descargadas) se dibujan las iniciales.
+- **Imprenta (acrílico, PVC)**: `bleedMm` en `buildCredentialsPdf` (o `npm run export:badges -- --bleed 3`) agranda la página por lado, extiende el fondo y las franjas hasta ese borde y marca `TrimBox` en el tamaño final y `BleedBox` en la página. Los textos y el QR quedan a ≥ 6 mm del corte.
 - Fuentes: Barlow Condensed 700/800 y Barlow 400/600 (`apps/print/fonts/`, licencia OFL en `fonts/OFL.txt`). Si faltan, Helvetica de pdf-lib (sin algunos caracteres fuera de WinAnsi).
 - La vista previa se firma con una clave efímera: su QR da `UNKNOWN_KEY` en cualquier scanner.
 - `layout: 'duplex'` pone anverso y reverso en una hoja de 200 × 150 mm (útil para revisar o para impresoras sin dúplex); `'two-pages'` (por defecto en lotes) es una página por lado.

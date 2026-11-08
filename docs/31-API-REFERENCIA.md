@@ -2,7 +2,7 @@
 
 > **Generado automáticamente** por `scripts/docs/gen-api.ts` (`npm run docs:gen`). No lo edites a mano: cambia el JSDoc de la ruta en el código y vuelve a generar. Las rutas sin comentario aparecen con «—»: es una deuda que hay que pagar en el mismo PR.
 
-Rutas del host: **67** · rutas de la nube: **13**. Roles del host: `ADMIN` (Administrador), `COORDINATOR` (Coordinador), `PRINTER` (Operador de impresión), `CLUB` (Inscriptor (club)), `CONTROL` (Control de entradas), `SUPERVISOR` (Supervisor), `AUDITOR` (Auditor).
+Rutas del host: **68** · rutas de la nube: **13**. Roles del host: `ADMIN` (Administrador), `COORDINATOR` (Coordinador), `PRINTER` (Operador de impresión), `CLUB` (Inscriptor (club)), `CONTROL` (Control de entradas), `SUPERVISOR` (Supervisor), `AUDITOR` (Auditor).
 
 ## 1. Host (`apps/host`, Fastify, puerto 8787)
 
@@ -50,15 +50,15 @@ Autenticación: `Authorization: Bearer <token>` con el token de `POST /auth/logi
 
 | Método | Ruta | Quién puede | Qué hace | Código |
 |---|---|---|---|---|
-| `GET` | `/credentials` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Busca credenciales por texto (`q`), rol, estado, club o documento (por HMAC, nunca descifra). Paginado con `limit`/`offset`. | [credentials.ts:19](../apps/host/src/routes/credentials.ts#L19) |
-| `GET` | `/credentials/clubs` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Lista de clubes con credenciales (para filtros). | [credentials.ts:26](../apps/host/src/routes/credentials.ts#L26) |
-| `GET` | `/credentials/:id` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Ficha completa: persona (PII solo para admin/coordinador), anulaciones, acompañantes, participante e historial de escaneos. | [credentials.ts:29](../apps/host/src/routes/credentials.ts#L29) |
-| `GET` | `/credentials/:id/token` | Administrador, Coordinador, Operador de impresión | Token firmado del QR (lo que va impreso o en la credencial digital). | [credentials.ts:47](../apps/host/src/routes/credentials.ts#L47) |
-| `GET` | `/credentials/:id/companions` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Acompañantes ligados a una credencial, con los límites configurados y el uso actual. | [credentials.ts:55](../apps/host/src/routes/credentials.ts#L55) |
-| `POST` | `/credentials/:id/revoke` | Administrador, Coordinador, Supervisor | Anula una credencial (motivo obligatorio). Los scanners la reciben en la lista de revocaciones. | [credentials.ts:67](../apps/host/src/routes/credentials.ts#L67) |
-| `POST` | `/credentials/:id/reissue` | Administrador, Coordinador | Re-emite con versión nueva; la versión anterior queda anulada automáticamente. | [credentials.ts:79](../apps/host/src/routes/credentials.ts#L79) |
-| `POST` | `/credentials/:id/deliver` | Administrador, Coordinador, Operador de impresión | Marca la credencial como entregada (no aplica a anuladas). | [credentials.ts:89](../apps/host/src/routes/credentials.ts#L89) |
-| `GET` | `/credentials/:id/pdf` | Administrador, Coordinador, Operador de impresión | PDF de una sola credencial (100 × 150 mm) generado con `apps/print`. | [credentials.ts:99](../apps/host/src/routes/credentials.ts#L99) |
+| `GET` | `/credentials` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Busca credenciales por texto (`q`), rol, estado, club o documento (por HMAC, nunca descifra). Paginado con `limit`/`offset`. | [credentials.ts:20](../apps/host/src/routes/credentials.ts#L20) |
+| `GET` | `/credentials/clubs` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Lista de clubes con credenciales (para filtros). | [credentials.ts:27](../apps/host/src/routes/credentials.ts#L27) |
+| `GET` | `/credentials/:id` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Ficha completa: persona (PII solo para admin/coordinador), anulaciones, acompañantes, participante e historial de escaneos. | [credentials.ts:30](../apps/host/src/routes/credentials.ts#L30) |
+| `GET` | `/credentials/:id/token` | Administrador, Coordinador, Operador de impresión | Token firmado del QR (lo que va impreso o en la credencial digital). | [credentials.ts:48](../apps/host/src/routes/credentials.ts#L48) |
+| `GET` | `/credentials/:id/companions` | Administrador, Coordinador, Operador de impresión, Supervisor, Auditor | Acompañantes ligados a una credencial, con los límites configurados y el uso actual. | [credentials.ts:56](../apps/host/src/routes/credentials.ts#L56) |
+| `POST` | `/credentials/:id/revoke` | Administrador, Coordinador, Supervisor | Anula una credencial (motivo obligatorio). Los scanners la reciben en la lista de revocaciones. | [credentials.ts:68](../apps/host/src/routes/credentials.ts#L68) |
+| `POST` | `/credentials/:id/reissue` | Administrador, Coordinador | Re-emite con versión nueva; la versión anterior queda anulada automáticamente. | [credentials.ts:80](../apps/host/src/routes/credentials.ts#L80) |
+| `POST` | `/credentials/:id/deliver` | Administrador, Coordinador, Operador de impresión | Marca la credencial como entregada (no aplica a anuladas). | [credentials.ts:90](../apps/host/src/routes/credentials.ts#L90) |
+| `GET` | `/credentials/:id/pdf` | Administrador, Coordinador, Operador de impresión | PDF de una sola credencial con la plantilla vigente, la foto y los datos que la privacidad permite (`apps/print`). | [credentials.ts:100](../apps/host/src/routes/credentials.ts#L100) |
 | `POST` | `/credentials/issue` | Administrador, Coordinador | Emisión manual en sitio: crea la persona y su credencial (p. ej. prensa o staff que llega sin acreditar). Valida rol, cupo, edad/categoría (COMP), acudiente para menores y límites de acompañantes. | [credentials.ts:113](../apps/host/src/routes/credentials.ts#L113) |
 
 ### Scanners (enrolamiento)
@@ -80,22 +80,28 @@ Autenticación: `Authorization: Bearer <token>` con el token de `POST /auth/logi
 | `GET` | `/alerts/denied` | Administrador, Coordinador, Supervisor, Auditor | Intentos de ingreso denegados hoy, por puerta y por motivo, con los últimos casos. | [live.ts:23](../apps/host/src/routes/live.ts#L23) |
 | `POST` | `/alerts/:id/resolve` | Administrador, Coordinador, Supervisor | Resuelve una alerta con una nota obligatoria. | [live.ts:39](../apps/host/src/routes/live.ts#L39) |
 
+### photos.ts
+
+| Método | Ruta | Quién puede | Qué hace | Código |
+|---|---|---|---|---|
+| `GET` | `/photos/:name` | Público (sin sesión) | Foto de una credencial por su nombre aleatorio (sin sesión; 404 si no existe o el nombre no es válido). | [photos.ts:12](../apps/host/src/routes/photos.ts#L12) |
+
 ### Impresión por lotes
 
 | Método | Ruta | Quién puede | Qué hace | Código |
 |---|---|---|---|---|
-| `GET` | `/print/batches` | Auditor, Administrador, Coordinador, Operador de impresión | Lotes de impresión creados. | [print.ts:46](../apps/host/src/routes/print.ts#L46) |
-| `POST` | `/print/batches` | Administrador, Coordinador, Operador de impresión | Crea un lote por rol/club/estado o por lista de ids (máximo 2000, excluye anuladas). | [print.ts:49](../apps/host/src/routes/print.ts#L49) |
-| `GET` | `/print/batches/:id` | Auditor, Administrador, Coordinador, Operador de impresión | Vista previa: las credenciales del lote (sin token). | [print.ts:62](../apps/host/src/routes/print.ts#L62) |
-| `GET` | `/print/batches/:id/pdf` | Administrador, Coordinador, Operador de impresión | PDF del lote completo (`apps/print`, anverso y reverso según la plantilla); `?layout=duplex` pone ambos lados en una hoja. Registra el tiempo de generación en la auditoría. | [print.ts:70](../apps/host/src/routes/print.ts#L70) |
-| `POST` | `/print/batches/:id/printed` | Administrador, Coordinador, Operador de impresión | Marca el lote y sus credenciales como impresas. | [print.ts:80](../apps/host/src/routes/print.ts#L80) |
-| `POST` | `/print/batches/:id/delivered` | Administrador, Coordinador, Operador de impresión | Marca entregadas todas las credenciales del lote (las que no estén anuladas). | [print.ts:90](../apps/host/src/routes/print.ts#L90) |
-| `GET` | `/print/template` | Auditor, Administrador, Coordinador, Operador de impresión | Plantilla de credencial vigente (`data/badge-template.json`) con sus assets en base64. | [print.ts:103](../apps/host/src/routes/print.ts#L103) |
-| `PUT` | `/print/template` | Administrador, Coordinador | Guarda una plantilla completa: valida con `validateBadgeTemplate` (400 con `errors` por campo), persiste y audita. | [print.ts:106](../apps/host/src/routes/print.ts#L106) |
-| `POST` | `/print/template/assets` | Administrador, Coordinador | Sube un logo o imagen (PNG, JPG o SVG, ≤ 1 MB) a la plantilla: `{ id, name, mime, dataBase64 }`. Si el id existe, lo reemplaza. | [print.ts:116](../apps/host/src/routes/print.ts#L116) |
-| `DELETE` | `/print/template/assets/:id` | Administrador, Coordinador | Quita un asset y todas sus referencias (pie, patrocinadores, silueta, fondo). | [print.ts:133](../apps/host/src/routes/print.ts#L133) |
-| `POST` | `/print/template/preview` | Administrador, Coordinador, Operador de impresión | Vista previa: PDF de una credencial de muestra con la plantilla enviada (`template`, sin guardar) o la vigente, datos de ejemplo (`sample`) y `layout`. Se firma con una clave efímera: el QR de la muestra no vale en ninguna puerta. `format: 'png'` devuelve la primera página como imagen si el equipo tiene `pdftoppm` (poppler); si no, 406 y el panel usa el PDF. | [print.ts:154](../apps/host/src/routes/print.ts#L154) |
-| `POST` | `/print/template/reset` | Administrador, Coordinador | Vuelve a la plantilla por defecto del piloto ("Nacional 2026"). Se pierden los logos subidos. | [print.ts:184](../apps/host/src/routes/print.ts#L184) |
+| `GET` | `/print/batches` | Auditor, Administrador, Coordinador, Operador de impresión | Lotes de impresión creados. | [print.ts:40](../apps/host/src/routes/print.ts#L40) |
+| `POST` | `/print/batches` | Administrador, Coordinador, Operador de impresión | Crea un lote por rol/club/estado o por lista de ids (máximo 2000, excluye anuladas). | [print.ts:43](../apps/host/src/routes/print.ts#L43) |
+| `GET` | `/print/batches/:id` | Auditor, Administrador, Coordinador, Operador de impresión | Vista previa: las credenciales del lote (sin token). | [print.ts:56](../apps/host/src/routes/print.ts#L56) |
+| `GET` | `/print/batches/:id/pdf` | Administrador, Coordinador, Operador de impresión | PDF del lote completo (`apps/print`, anverso y reverso según la plantilla); `?layout=duplex` pone ambos lados en una hoja. Registra el tiempo de generación en la auditoría. | [print.ts:64](../apps/host/src/routes/print.ts#L64) |
+| `POST` | `/print/batches/:id/printed` | Administrador, Coordinador, Operador de impresión | Marca el lote y sus credenciales como impresas. | [print.ts:74](../apps/host/src/routes/print.ts#L74) |
+| `POST` | `/print/batches/:id/delivered` | Administrador, Coordinador, Operador de impresión | Marca entregadas todas las credenciales del lote (las que no estén anuladas). | [print.ts:84](../apps/host/src/routes/print.ts#L84) |
+| `GET` | `/print/template` | Auditor, Administrador, Coordinador, Operador de impresión | Plantilla de credencial vigente (`data/badge-template.json`) con sus assets en base64. | [print.ts:97](../apps/host/src/routes/print.ts#L97) |
+| `PUT` | `/print/template` | Administrador, Coordinador | Guarda una plantilla completa: valida con `validateBadgeTemplate` (400 con `errors` por campo), persiste y audita. | [print.ts:100](../apps/host/src/routes/print.ts#L100) |
+| `POST` | `/print/template/assets` | Administrador, Coordinador | Sube un logo o imagen (PNG, JPG o SVG, ≤ 1 MB) a la plantilla: `{ id, name, mime, dataBase64 }`. Si el id existe, lo reemplaza. | [print.ts:110](../apps/host/src/routes/print.ts#L110) |
+| `DELETE` | `/print/template/assets/:id` | Administrador, Coordinador | Quita un asset y todas sus referencias (pie, patrocinadores, silueta, fondo). | [print.ts:127](../apps/host/src/routes/print.ts#L127) |
+| `POST` | `/print/template/preview` | Administrador, Coordinador, Operador de impresión | Vista previa: PDF de una credencial de muestra con la plantilla enviada (`template`, sin guardar) o la vigente, datos de ejemplo (`sample`) y `layout`. Se firma con una clave efímera: el QR de la muestra no vale en ninguna puerta. `format: 'png'` devuelve la primera página como imagen si el equipo tiene `pdftoppm` (poppler); si no, 406 y el panel usa el PDF. | [print.ts:148](../apps/host/src/routes/print.ts#L148) |
+| `POST` | `/print/template/reset` | Administrador, Coordinador | Vuelve a la plantilla por defecto del piloto ("Nacional 2026"). Se pierden los logos subidos. | [print.ts:178](../apps/host/src/routes/print.ts#L178) |
 
 ### Tatami Radio (voz por la LAN)
 

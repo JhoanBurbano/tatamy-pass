@@ -29,6 +29,8 @@ export interface PrintableCredential extends Credential {
   token: string;
   /** Datos de la persona ya filtrados por `privacy` (ver `filterPersonForBadge`). */
   person?: BadgePersonData;
+  /** Foto de la persona (JPEG o PNG). Sin foto se dibujan las iniciales. */
+  photo?: Uint8Array;
 }
 
 export type BadgeLayout = 'two-pages' | 'duplex';
@@ -36,6 +38,12 @@ export type BadgeLayout = 'two-pages' | 'duplex';
 export interface BuildOptions {
   template?: BadgeTemplate;
   layout?: BadgeLayout;
+  /**
+   * Sangrado en mm para imprenta (acrílico, PVC): la página crece `bleedMm` por
+   * lado, el fondo y las franjas se extienden hasta ese borde y la página lleva
+   * TrimBox (corte) y BleedBox. 0 = tamaño exacto de la tarjeta (por defecto).
+   */
+  bleedMm?: number;
 }
 
 // ---------- utilidades ----------
@@ -57,7 +65,7 @@ function winAnsi(text: string): string {
 
 /** Tarjeta: origen en mm (esquina superior izquierda) sobre una página; convierte a puntos. */
 class Card {
-  constructor(readonly page: PDFPage, readonly fonts: BadgeFonts, readonly t: BadgeTemplate, readonly ox: number, readonly oy: number, readonly w: number, readonly h: number) {}
+  constructor(readonly page: PDFPage, readonly fonts: BadgeFonts, readonly t: BadgeTemplate, readonly ox: number, readonly oy: number, readonly w: number, readonly h: number, readonly bleed = 0) {}
 
   x(mm: number): number { return this.ox + mm * MM; }
   /** y en puntos de un borde superior dado en mm desde arriba. */
@@ -146,12 +154,37 @@ class Card {
     }
   }
 
-  /** Limita el dibujo al rectángulo de la tarjeta (las franjas se salen a propósito). */
+  /** Limita el dibujo al rectángulo de la tarjeta más el sangrado (las franjas se salen a propósito). */
   clipStart() {
-    const x0 = this.ox, y0 = this.oy, x1 = this.ox + this.w * MM, y1 = this.oy + this.h * MM;
+    const b = this.bleed * MM;
+    const x0 = this.ox - b, y0 = this.oy - b, x1 = this.ox + this.w * MM + b, y1 = this.oy + this.h * MM + b;
     this.page.pushOperators(pushGraphicsState(), moveTo(x0, y0), lineTo(x1, y0), lineTo(x1, y1), lineTo(x0, y1), closePath(), clip(), endPath());
   }
   clipEnd() { this.page.pushOperators(popGraphicsState()); }
+
+  /** Fondo blanco de la tarjeta, incluido el sangrado. */
+  paper() { this.rect(-this.bleed, -this.bleed, this.w + 2 * this.bleed, this.h + 2 * this.bleed, { color: WHITE }); }
+
+  /** Imagen que llena el recuadro (recorta lo que sobra, centrado), como `object-fit: cover`. */
+  cover(image: PDFImage, xMm: number, yTopMm: number, wMm: number, hMm: number) {
+    const ratio = image.width / image.height;
+    let w = wMm, h = wMm / ratio;
+    if (h < hMm) { h = hMm; w = hMm * ratio; }
+    const x0 = this.x(xMm), y0 = this.top(yTopMm + hMm), x1 = this.x(xMm + wMm), y1 = this.top(yTopMm);
+    this.page.pushOperators(pushGraphicsState(), moveTo(x0, y0), lineTo(x1, y0), lineTo(x1, y1), lineTo(x0, y1), closePath(), clip(), endPath());
+    this.page.drawImage(image, { x: this.x(xMm + (wMm - w) / 2), y: this.top(yTopMm + (hMm - h) / 2 + h), width: w * MM, height: h * MM });
+    this.page.pushOperators(popGraphicsState());
+  }
+}
+
+/** Embebe una foto JPEG o PNG; `undefined` si los bytes no son ninguno de los dos o están dañados. */
+async function embedPhoto(doc: PDFDocument, bytes: Uint8Array | undefined): Promise<PDFImage | undefined> {
+  if (!bytes?.length) return undefined;
+  try {
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) return await doc.embedJpg(bytes);
+    if (bytes[0] === 0x89 && bytes[1] === 0x50) return await doc.embedPng(bytes);
+  } catch { /* foto ilegible: iniciales */ }
+  return undefined;
 }
 
 // ---------- piezas compartidas ----------
@@ -231,7 +264,7 @@ async function footer(c: Card, assets: AssetCache, logos: string[], yTop: number
   const { t } = c;
   const gold = hex(t.colors.gold), muted = hex(t.colors.muted);
   // fondo blanco translúcido para que las franjas no tapen los logos
-  c.rect(0, yTop + 0.4, c.w, c.h - yTop - 0.4, { color: WHITE, opacity: 0.88 });
+  c.rect(-c.bleed, yTop + 0.4, c.w + 2 * c.bleed, c.h - yTop - 0.4 + c.bleed, { color: WHITE, opacity: 0.88 });
   c.line(6, yTop, c.w - 6, yTop, gold, 0.6);
   if (!logos.length) return;
   const inner = c.w - 12;
@@ -251,7 +284,7 @@ async function front(c: Card, doc: PDFDocument, assets: AssetCache, cred: Printa
   const primary = hex(t.colors.primary), accent = hex(t.colors.accent), text = hex(t.colors.text), muted = hex(t.colors.muted);
   const border = rgb(0.86, 0.88, 0.92);
   c.clipStart();
-  c.rect(0, 0, c.w, c.h, { color: WHITE });
+  c.paper();
   if (t.background.imageAsset) { const bg = await assets.get(t.background.imageAsset); if (bg.kind === 'image') c.page.drawImage(bg.image, { x: c.x(0), y: c.top(c.h), width: c.w * MM, height: c.h * MM }); }
   stripes(c);
   await header(c, assets, config);
@@ -261,11 +294,17 @@ async function front(c: Card, doc: PDFDocument, assets: AssetCache, cred: Printa
   let fieldsX = 7;
   const photo = t.front.photo;
   if (photo.visible) {
-    c.rect(7, top, photo.widthMm, photo.heightMm, { color: rgb(0.93, 0.94, 0.96), border: muted, borderWidth: 0.6 });
-    const initials = cred.displayName.split(' ').slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase();
-    c.text(initials, 7 + photo.widthMm / 2, top + photo.heightMm / 2 - 5, 20, fonts.display, muted, { align: 'center' });
-    const role = config.roles.find((r) => r.code === cred.roleCode);
-    if (role?.requiresPhoto) c.text('FOTO', 7 + photo.widthMm / 2, top + photo.heightMm - 5, 5, fonts.bodyBold, muted, { align: 'center' });
+    const image = await embedPhoto(doc, cred.photo);
+    if (image) {
+      c.cover(image, 7, top, photo.widthMm, photo.heightMm);
+      c.rect(7, top, photo.widthMm, photo.heightMm, { border: primary, borderWidth: 0.6 });
+    } else {
+      c.rect(7, top, photo.widthMm, photo.heightMm, { color: rgb(0.93, 0.94, 0.96), border: muted, borderWidth: 0.6 });
+      const initials = cred.displayName.split(' ').slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase();
+      c.text(initials, 7 + photo.widthMm / 2, top + photo.heightMm / 2 - 5, 20, fonts.display, muted, { align: 'center' });
+      const role = config.roles.find((r) => r.code === cred.roleCode);
+      if (role?.requiresPhoto) c.text('FOTO', 7 + photo.widthMm / 2, top + photo.heightMm - 5, 5, fonts.bodyBold, muted, { align: 'center' });
+    }
     fieldsX = 7 + photo.widthMm + 3;
   }
   const fields = resolveBadgeFields(t, cred, cred.person, config);
@@ -329,7 +368,7 @@ async function back(c: Card, assets: AssetCache, cred: PrintableCredential, conf
   const primary = hex(t.colors.primary), accent = hex(t.colors.accent), text = hex(t.colors.text), muted = hex(t.colors.muted);
   const border = rgb(0.86, 0.88, 0.92);
   c.clipStart();
-  c.rect(0, 0, c.w, c.h, { color: WHITE });
+  c.paper();
   stripes(c);
   await header(c, assets, config);
 
@@ -404,9 +443,22 @@ async function back(c: Card, assets: AssetCache, cred: PrintableCredential, conf
 // ---------- API ----------
 
 /** Dibuja una credencial completa (anverso y, si está activo, reverso) en el documento. */
-export async function drawBadge(doc: PDFDocument, fonts: BadgeFonts, assets: AssetCache, cred: PrintableCredential, config: EventConfig, template: BadgeTemplate, layout: BadgeLayout): Promise<void> {
+export async function drawBadge(doc: PDFDocument, fonts: BadgeFonts, assets: AssetCache, cred: PrintableCredential, config: EventConfig, template: BadgeTemplate, layout: BadgeLayout, bleedMm = 0): Promise<void> {
   const W = template.size.widthMm, H = template.size.heightMm;
   const withBack = template.back.enabled;
+  if (bleedMm > 0) {
+    // Imprenta: una página por lado, del tamaño de la tarjeta más el sangrado, con TrimBox/BleedBox.
+    const b = bleedMm * MM;
+    const sides: Array<(c: Card) => Promise<void>> = [(c) => front(c, doc, assets, cred, config)];
+    if (withBack) sides.push((c) => back(c, assets, cred, config));
+    for (const draw of sides) {
+      const page = doc.addPage([(W + 2 * bleedMm) * MM, (H + 2 * bleedMm) * MM]);
+      page.setBleedBox(0, 0, (W + 2 * bleedMm) * MM, (H + 2 * bleedMm) * MM);
+      page.setTrimBox(b, b, W * MM, H * MM);
+      await draw(new Card(page, fonts, template, b, b, W, H, bleedMm));
+    }
+    return;
+  }
   if (layout === 'duplex' && withBack) {
     const page = doc.addPage([2 * W * MM, H * MM]);
     await front(new Card(page, fonts, template, 0, 0, W, H), doc, assets, cred, config);
@@ -431,6 +483,7 @@ export async function buildCredentialsPdf(creds: PrintableCredential[], config: 
   doc.setProducer('Tatami Pass');
   const fonts = await loadFonts(doc);
   const assets = new AssetCache(doc, template.assets);
-  for (const c of creds) await drawBadge(doc, fonts, assets, c, config, template, layout);
+  const bleed = Math.max(0, Math.min(opts.bleedMm ?? 0, 10));
+  for (const c of creds) await drawBadge(doc, fonts, assets, c, config, template, layout, bleed);
   return doc.save();
 }

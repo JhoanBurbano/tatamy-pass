@@ -1,0 +1,173 @@
+/** Carga de nómina desde archivos (roster.ts), fotos locales (photos.ts, GET /photos/:name) e impresión con foto y sangrado. */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PDFDocument } from 'pdf-lib';
+import { createDefaultConfig, generateKeyPair } from '@tatami/core';
+import { buildApp } from '../src/server.js';
+import { localPhotoName } from '../src/photos.js';
+import { printableCredentials, credentialsPdf } from '../src/printing.js';
+import { cleanDocument, excelDate, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, splitStaffName, unionZones } from '../src/roster.js';
+import { purgePii } from '../src/purge.js';
+import { requireEventEnv } from '../src/cli-guard.js';
+
+// PNG 1×1 válido
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
+describe('roster: lectura de la nómina', () => {
+  const header = ['#', 'Apellidos', 'Nombres', 'Academia', 'Tipo doc.', 'Documento', 'Género', 'Fecha de nacimiento', 'Cat. Figura individual', 'Cat. Combate'];
+
+  it('lee la hoja de competidores con la fila de encabezados donde esté, limpia documentos y fechas', () => {
+    const rows: unknown[][] = [
+      ['Llaves'], [],
+      header,
+      [1, 'Pérez Gómez', 'Ana', 'Academia A', 'TI', '1.061.234.567', 'F', new Date('2014-05-08T00:00:00Z'), 'FI-14', 'CI-22'],
+      [2, 'Ruiz', 'Leo', 'Academia B', 'CC', ' 900 1 ', 'M', '21/05/2015', 'FI-08', null],
+      [3, 'Sin', 'Documento', 'Academia B', 'CC', '', 'M', '2015-01-01', null, null],
+      [4, 'Sin', 'Fecha', 'Academia B', 'CC', '777', 'M', null, null, null]
+    ];
+    const { people, issues } = parseCompetitorSheet(rows);
+    expect(people.map((p) => [p.document, p.birthDate, p.categories])).toEqual([
+      ['1061234567', '2014-05-08', ['FI-14', 'CI-22']],
+      ['9001', '2015-05-21', ['FI-08']],
+      ['777', undefined, []]
+    ]);
+    expect(issues.map((i) => i.message)).toEqual(['Documento Sin: sin documento, no se carga.', 'Fecha Sin: sin fecha de nacimiento válida.']);
+    expect(parseCompetitorSheet([['otra cosa']]).issues[0].message).toMatch(/encabezados/);
+  });
+
+  it('entiende los nombres de archivo de fotos y la lista SIN_FOTO.txt', () => {
+    expect(parsePhotoFileName('Castillo Valentina - 1006015628.jpg')).toEqual({ name: 'Castillo Valentina', document: '1006015628' });
+    expect(parsePhotoFileName('Coach - Jhoan Burbano - 1061818144.JPG')).toEqual({ role: 'COACH', name: 'Jhoan Burbano', document: '1061818144' });
+    expect(parsePhotoFileName('Juez - Ana Ruiz - 123.png')?.role).toBe('JUR');
+    expect(parsePhotoFileName('foto.jpg')).toBeUndefined();
+    expect(parseMissingPhotoList('Título\n\nCoach\tAcademia X\tFelipe Diaz\t94453827\tSin foto\nJuez\tAcademia X\tAna\t1.2\t\nOtra cosa\tx\ty\t1'))
+      .toEqual([{ role: 'COACH', club: 'Academia X', name: 'Felipe Diaz', document: '94453827' }, { role: 'JUR', club: 'Academia X', name: 'Ana', document: '12' }]);
+    expect(cleanDocument('1.061 234-567')).toBe('1061234567');
+    expect(excelDate(45000)).toBe('2023-03-15');
+    expect(splitStaffName('Jhoan Burbano')).toEqual({ firstName: 'Jhoan', lastName: 'Burbano' });
+    expect(splitStaffName('Amara Bravo Villaquiran')).toEqual({ firstName: 'Amara Bravo', lastName: 'Villaquiran' });
+    expect(splitStaffName('José Antonio Martínez Pérez')).toEqual({ firstName: 'José Antonio', lastName: 'Martínez Pérez' });
+  });
+
+  it('une por documento: el coach o juez que compite es una sola persona con varios roles', () => {
+    const comp = parseCompetitorSheet([header,
+      [1, 'Lozano', 'Mariana', 'Internacional', 'CC', '100', 'F', '2007-01-01', 'FI-40', null],
+      [2, 'Villate', 'Ivanna', 'Internacional', 'TI', '200', 'F', '2010-01-01', null, null]
+    ]).people;
+    const { people, issues } = mergeRoster(comp, [
+      { role: 'JUR', club: 'Internacional', name: 'Mariana Lozano', document: '100', photo: 'j.jpg' },
+      { role: 'COACH', club: 'Internacional', name: 'Mariana Sofia Lozano', document: '100', photo: 'c.jpg' },
+      { role: 'JUR', club: 'Internacional', name: 'Ivanna Villate', document: '201', photo: 'iv.jpg' },
+      { role: 'COACH', club: 'Raiz', name: 'Felipe Diaz', document: '300' }
+    ], new Map([['100', 'comp.jpg']]));
+    const mariana = people.find((p) => p.document === '100')!;
+    expect(mariana.roles).toEqual(['COMP', 'COACH', 'JUR']);
+    expect(mariana.photo).toBe('comp.jpg');
+    expect(people.find((p) => p.document === '300')).toMatchObject({ firstName: 'Felipe', lastName: 'Diaz', roles: ['COACH'] });
+    expect(people.find((p) => p.document === '300')?.birthDate).toBeUndefined();
+    // Mismo nombre, otro documento: no se une, se avisa.
+    expect(people.filter((p) => p.lastName.includes('Villate') || p.firstName.includes('Ivanna'))).toHaveLength(2);
+    expect(issues.some((i) => /Ivanna Villate.*201.*200.*misma persona/.test(i.message))).toBe(true);
+    expect(issues.some((i) => /Felipe Diaz \(COACH\): sin foto/.test(i.message))).toBe(true);
+  });
+
+  it('las zonas de una persona con varios roles son la unión de las de sus roles', () => {
+    const config = createDefaultConfig();
+    const comp = config.roles.find((r) => r.code === 'COMP')!.zones;
+    const jur = config.roles.find((r) => r.code === 'JUR')!.zones;
+    const u = unionZones(['COMP', 'JUR'], config);
+    for (const z of [...comp, ...jur]) expect(u).toContain(z);
+    expect(new Set(u).size).toBe(u.length);
+    expect(unionZones(['COMP'], config)).toEqual(config.zones.map((z) => z.code).filter((z) => comp.includes(z)));
+  });
+});
+
+describe('fotos locales e impresión', () => {
+  const key = generateKeyPair('ktest');
+  const tmp = mkdtempSync(join(tmpdir(), 'tatami-photos-test-'));
+  let app: Awaited<ReturnType<typeof buildApp>>;
+
+  beforeAll(async () => {
+    app = await buildApp({ dbPath: ':memory:', config: createDefaultConfig(), signingKey: key, backupsDir: join(tmp, 'backups'), configPath: null, templatePath: null, photosDir: join(tmp, 'photos') });
+  });
+  afterAll(async () => { await app.close(); rmSync(tmp, { recursive: true, force: true }); });
+
+  it('guarda con nombre aleatorio, reemplaza conservando la URL y sirve sin sesión', async () => {
+    const url = app.ctx.photos.save(PNG);
+    expect(url).toMatch(/^\/photos\/[a-f0-9]{32}\.png$/);
+    expect(app.ctx.photos.save(PNG, url)).toBe(url);
+    expect(localPhotoName('https://blob.vercel-storage.com/x.jpg')).toBeUndefined();
+    const r = await app.inject({ method: 'GET', url });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe('image/png');
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(Buffer.from(r.rawPayload).equals(PNG)).toBe(true);
+    expect((await app.inject({ method: 'GET', url: '/photos/..%2F..%2Fdata%2Ftatami.db' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: `/photos/${'0'.repeat(32)}.jpg` })).statusCode).toBe(404);
+  });
+
+  it('la credencial impresa lleva la foto; con sangrado la página crece y marca la caja de corte', async () => {
+    const photoUrl = app.ctx.photos.save(PNG);
+    const person = app.ctx.persons.upsert({ id: 'p-foto', firstName: 'Ana', lastName: 'Foto', birthDate: '2010-01-01', club: 'Academia', photoUrl, source: 'sportdata' });
+    const cred = app.ctx.credentials.issue({ person, roleCode: 'COMP' });
+    const [printable] = printableCredentials(app.ctx, [cred]);
+    expect(printable.photo && Buffer.from(printable.photo).equals(PNG)).toBe(true);
+
+    const exact = await PDFDocument.load(await credentialsPdf(app.ctx, [cred]));
+    const bleed = await PDFDocument.load(await credentialsPdf(app.ctx, [cred], { bleedMm: 3 }));
+    const mm = (pt: number) => Math.round((pt * 25.4) / 72);
+    expect(exact.getPages().map((p) => [mm(p.getWidth()), mm(p.getHeight())])).toEqual([[100, 150], [100, 150]]);
+    const page = bleed.getPage(0);
+    expect([mm(page.getWidth()), mm(page.getHeight())]).toEqual([106, 156]);
+    const trim = page.getTrimBox();
+    expect([mm(trim.x), mm(trim.y), mm(trim.width), mm(trim.height)]).toEqual([3, 3, 100, 150]);
+  });
+
+  it('una persona puede tener varias credenciales (una por rol) y byPerson las devuelve todas', () => {
+    const person = app.ctx.persons.upsert({ id: 'p-multi', firstName: 'Mari', lastName: 'Rol', birthDate: '2000-01-01', club: 'X', source: 'sportdata' });
+    const zones = unionZones(['COMP', 'JUR'], app.ctx.config);
+    app.ctx.credentials.issue({ person, roleCode: 'COMP', zones });
+    app.ctx.credentials.issue({ person, roleCode: 'JUR', zones });
+    const all = app.ctx.credentials.byPerson(person.id);
+    expect(all.map((c) => c.roleCode)).toEqual(['COMP', 'JUR']);
+    expect(all.every((c) => c.zones.join() === zones.join())).toBe(true);
+  });
+
+  it('la purga borra también las fotos del disco, aunque una purga anterior se haya cortado antes del disco', () => {
+    const url = app.ctx.photos.save(PNG);
+    purgePii(app.ctx, { force: true });
+    expect(app.ctx.photos.read(url)).toBeUndefined();
+    // Ya no quedan personas por purgar, pero aparece una foto huérfana: se borra igual.
+    const orphan = app.ctx.photos.save(PNG);
+    expect(purgePii(app.ctx, { force: true }).message).toBe('No queda nada por purgar.');
+    expect(app.ctx.photos.read(orphan)).toBeUndefined();
+  });
+});
+
+describe('comandos de datos reales', () => {
+  it('import y export se niegan a correr sin la base y la passphrase del evento', () => {
+    const saved = { p: process.env.TP_KEY_PASSPHRASE, d: process.env.TP_DB_PATH };
+    delete process.env.TP_KEY_PASSPHRASE; delete process.env.TP_DB_PATH;
+    const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as never);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => requireEventEnv('import:roster')).toThrow('exit 1');
+    expect(err.mock.calls[0][0]).toMatch(/TP_KEY_PASSPHRASE y TP_DB_PATH/);
+    process.env.TP_KEY_PASSPHRASE = 'x'; process.env.TP_DB_PATH = '/tmp/x.db';
+    expect(() => requireEventEnv('import:roster')).not.toThrow();
+    exit.mockRestore(); err.mockRestore();
+    if (saved.p === undefined) delete process.env.TP_KEY_PASSPHRASE; else process.env.TP_KEY_PASSPHRASE = saved.p;
+    if (saved.d === undefined) delete process.env.TP_DB_PATH; else process.env.TP_DB_PATH = saved.d;
+  });
+
+  it('el índice CSV para el taller no deja fórmulas de Excel', async () => {
+    const { csvCell } = await import('../src/badge-files.js');
+    expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
+    expect(csvCell('-1+1')).toBe("'-1+1");
+    expect(csvCell('Ana; Pérez')).toBe('"Ana; Pérez"');
+    expect(csvCell('Ana Pérez')).toBe('Ana Pérez');
+    const { safeFileName } = await import('../src/badge-files.js');
+    expect(safeFileName('CNITF2026-00012-K - Ana / Pérez: "Jr"?')).toBe('CNITF2026-00012-K - Ana Pérez Jr');
+  });
+});
