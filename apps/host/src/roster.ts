@@ -8,7 +8,7 @@
  * además compite queda como una sola persona con varios roles (una credencial
  * por rol, todas con la unión de zonas). La IO está en `import-roster.ts`.
  */
-import { normalizeBirthDate, normalizeName, resolveZones, type EventConfig } from '@tatami/core';
+import { normalizeBirthDate, normalizeName, resolveZones, type BadgeTemplate, type EventConfig } from '@tatami/core';
 
 export type RosterRole = 'COMP' | 'COACH' | 'JUR';
 
@@ -32,6 +32,18 @@ export interface RosterIssue {
 }
 
 /** Solo dígitos y letras: quita puntos, espacios y guiones del documento. */
+/**
+ * Píxeles a los que se recorta la foto al cargarla: la proporción del recuadro de
+ * la foto en la plantilla vigente (el del arte si existe) y 1020 px de alto
+ * (≈ 600 ppp en el recuadro del arte). Así una foto ya recortada a esa proporción
+ * no pierde nada ni al cargarla ni al imprimirla.
+ */
+export function photoPixels(template: BadgeTemplate): { width: number; height: number } {
+  const box = template.artwork?.photo ?? { w: template.front.photo.widthMm, h: template.front.photo.heightMm };
+  const height = 1020;
+  return { width: Math.round((height * box.w) / box.h), height };
+}
+
 export function cleanDocument(v: unknown): string {
   return String(v ?? '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
 }

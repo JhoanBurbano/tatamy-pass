@@ -19,7 +19,7 @@
  *
  * Idempotente: la persona se busca por documento (HMAC) y se actualiza; solo se
  * emite la credencial de un rol que la persona aún no tenga. Las fotos se
- * normalizan (rotación EXIF, recorte 5:7, 600 × 840) con `sharp` si está
+ * normalizan (rotación EXIF, recorte a la proporción del recuadro de la foto de la plantilla, 1020 px de alto) con `sharp` si está
  * instalado. El reporte con lo que no cuadró queda junto a la base
  * (`import-report.txt`, contiene datos personales: no lo compartas).
  * Usa la misma base y passphrase que el host (`TP_DB_PATH`, `TP_KEY_PASSPHRASE`).
@@ -30,7 +30,7 @@ import { dirname, join, relative } from 'node:path';
 import type { Person } from '@tatami/core';
 import { createContext } from './server.js';
 import { announce, cliActor, requireEventEnv } from './cli-guard.js';
-import { cleanDocument, documentLookupFromPhotos, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, unionZones, type DocumentLookup, type RosterIssue, type StaffEntry } from './roster.js';
+import { cleanDocument, documentLookupFromPhotos, photoPixels, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, unionZones, type DocumentLookup, type RosterIssue, type StaffEntry } from './roster.js';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -118,11 +118,12 @@ async function main() {
   const sharp = await loadSharp();
   if (!sharp) console.warn('Aviso: sharp no está instalado; las fotos se guardan sin recortar ni corregir la rotación.');
   const photoBytes = new Map<string, Uint8Array>();
+  const px = photoPixels(ctx.badgeTemplate.get());
   for (const p of people) {
     if (!p.photo) continue;
     try {
       const raw = readFileSync(join(fotos, p.photo));
-      const out = sharp ? await sharp(raw).rotate().resize(600, 840, { fit: 'cover', position: 'attention' }).jpeg({ quality: 86, mozjpeg: true }).toBuffer() : raw;
+      const out = sharp ? await sharp(raw).rotate().resize(px.width, px.height, { fit: 'cover', position: 'attention' }).jpeg({ quality: 88, mozjpeg: true }).toBuffer() : raw;
       photoBytes.set(p.document, new Uint8Array(out));
     } catch {
       issues.push({ where: p.photo, message: `${p.firstName} ${p.lastName}: la foto no se pudo leer.` });

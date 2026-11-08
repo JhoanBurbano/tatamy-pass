@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
-import { createDefaultConfig, generateKeyPair, verifyToken } from '@tatami/core';
+import { createDefaultConfig, defaultBadgeTemplate, generateKeyPair, verifyToken } from '@tatami/core';
 import { buildApp } from '../src/server.js';
 import { localPhotoName } from '../src/photos.js';
 import { printableCredentials, credentialsPdf } from '../src/printing.js';
-import { cleanDocument, documentLookupFromPhotos, excelDate, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, splitStaffName, unionZones } from '../src/roster.js';
+import { cleanDocument, documentLookupFromPhotos, photoPixels, excelDate, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, splitStaffName, unionZones } from '../src/roster.js';
 import { purgePii } from '../src/purge.js';
 import { requireEventEnv } from '../src/cli-guard.js';
 
@@ -54,6 +54,13 @@ describe('roster: lectura de la nómina', () => {
     expect(issues.map((i) => i.message)).toEqual(['Nadie Sin Foto: no encontré su foto con documento (o hay dos con el mismo nombre); no se carga.']);
     // sin lookup, una hoja sin "Documento" no se reconoce como nómina
     expect(parseCompetitorSheet(rows).people).toEqual([]);
+  });
+
+  it('recorta la foto a la proporción del recuadro de la plantilla (el del arte si existe)', () => {
+    const t = defaultBadgeTemplate();
+    expect(photoPixels(t)).toEqual({ width: 729, height: 1020 });
+    const art = { ...t, artwork: { photo: { x: 4.3, y: 43.9, w: 34.886, h: 43.184, radiusMm: 1.7 } } } as unknown as typeof t;
+    expect(photoPixels(art)).toEqual({ width: 824, height: 1020 });
   });
 
   it('entiende los nombres de archivo de fotos y la lista SIN_FOTO.txt', () => {
