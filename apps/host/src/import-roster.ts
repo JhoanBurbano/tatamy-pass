@@ -1,7 +1,16 @@
 /**
  * Carga la nómina del evento desde archivos al host (sin pasar por la nube):
  *
- *   npm run import:roster -w apps/host -- --llaves <Llaves.xlsx> --fotos <carpeta> [--dry-run]
+ *   npm run import:roster -w apps/host -- --llaves <Excel.xlsx> --fotos <carpeta> [--dry-run] [--anular-sobrantes] [--reemitir-zonas]
+ *
+ * El Excel puede ser el de llaves (con columna Documento) o el de la academia
+ * (sin ella: el documento sale del nombre de la foto o, si no hay foto, de la
+ * persona ya cargada con el mismo nombre y academia). Quien estaba cargado desde
+ * archivo y ya no está en el Excel sale en el reporte; con `--anular-sobrantes`
+ * se anulan sus credenciales (se pueden re-emitir desde el panel). Si a alguien
+ * le cambian las zonas (p. ej. un juez que ahora también compite), el reporte lo
+ * dice; con `--reemitir-zonas` se re-emite con las zonas nuevas. Ojo: re-emitir
+ * anula la versión anterior, así que no lo uses con credenciales ya impresas.
  *
  * - `--llaves`: Excel con una hoja de competidores (encabezados Apellidos, Nombres,
  *   Academia, Documento, Fecha de nacimiento y, si hay, Cat. …); se toma la que más filas tenga.
@@ -21,7 +30,7 @@ import { dirname, join, relative } from 'node:path';
 import type { Person } from '@tatami/core';
 import { createContext } from './server.js';
 import { announce, cliActor, requireEventEnv } from './cli-guard.js';
-import { mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, unionZones, type RosterIssue, type StaffEntry } from './roster.js';
+import { cleanDocument, documentLookupFromPhotos, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, unionZones, type DocumentLookup, type RosterIssue, type StaffEntry } from './roster.js';
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -46,11 +55,15 @@ async function loadSharp(): Promise<Sharp | null> {
 async function main() {
   const llaves = arg('llaves'), fotos = arg('fotos');
   const dryRun = process.argv.includes('--dry-run');
+  const revokeLeftovers = process.argv.includes('--anular-sobrantes');
+  const reissueZones = process.argv.includes('--reemitir-zonas');
   if (!llaves || !fotos) {
-    console.error('Uso: npm run import:roster -w apps/host -- --llaves <Llaves.xlsx> --fotos <carpeta de fotos> [--dry-run]');
+    console.error('Uso: npm run import:roster -w apps/host -- --llaves <Excel de inscritos o llaves .xlsx> --fotos <carpeta de fotos> [--dry-run] [--anular-sobrantes] [--reemitir-zonas]');
     process.exit(1);
   }
   requireEventEnv('import:roster');
+  const ctx = createContext();
+  announce(ctx, 'import:roster');
 
   // 1. Excel → filas de la hoja Competidores.
   // Lector por streaming: solo celdas (el lector completo falla con algunos dibujos de Excel).
@@ -58,11 +71,20 @@ async function main() {
   const reader = new ExcelJS.stream.xlsx.WorkbookReader(llaves, { worksheets: 'emit', sharedStrings: 'cache', styles: 'ignore', hyperlinks: 'ignore', entries: 'ignore' });
   // El lector por streaming no siempre conoce el nombre de la hoja: se elige la que tiene
   // encabezados de competidores (Apellidos, Documento…) y más personas.
+  // Si la hoja no trae "Documento" (Excel de la academia), se toma del nombre de la foto.
+  // Sin foto: la persona ya cargada con el mismo nombre y academia.
+  const fromPhotos = documentLookupFromPhotos(files(join(fotos, 'Competidores')).flatMap((f) => {
+    const p = parsePhotoFileName(f.split('/').pop()!);
+    return p && !p.role ? [{ name: p.name, document: p.document, club: f.split('/').slice(-2, -1)[0] ?? '' }] : [];
+  }));
+  const loaded = ctx.persons.all().filter((p) => p.source === 'import' && p.documentNumber);
+  const fromBase = documentLookupFromPhotos(loaded.map((p) => ({ name: `${p.firstName} ${p.lastName}`, document: p.documentNumber!, club: p.club ?? '' })));
+  const documentFor: DocumentLookup = (f, l, c) => fromPhotos(f, l, c) ?? fromBase(f, l, c);
   let parsed: ReturnType<typeof parseCompetitorSheet> | undefined;
   for await (const ws of reader) {
     const current: unknown[][] = [];
     for await (const row of ws) current.push((row.values as unknown[]).slice(1));
-    const candidate = parseCompetitorSheet(current);
+    const candidate = parseCompetitorSheet(current, documentFor);
     if (candidate.people.length > (parsed?.people.length ?? 0)) parsed = candidate;
   }
   if (!parsed) { console.error('No encontré una hoja con competidores (encabezados Apellidos, Nombres, Documento).'); process.exit(1); }
@@ -90,8 +112,6 @@ async function main() {
   const byRole = (r: string) => people.filter((p) => p.roles.includes(r as never)).length;
   console.log(`Leídas ${people.length} personas: ${byRole('COMP')} competidores, ${byRole('COACH')} coaches, ${byRole('JUR')} jueces · ${people.filter((p) => p.roles.length > 1).length} con más de un rol · ${people.filter((p) => !p.photo).length} sin foto.`);
 
-  const ctx = createContext();
-  announce(ctx, 'import:roster');
   const reportPath = join(dirname(ctx.photos.dir), 'import-report.txt');
 
   // 3. Fotos normalizadas (asíncrono, antes de la transacción).
@@ -116,7 +136,7 @@ async function main() {
   }
 
   // 4. Personas y credenciales.
-  const issued: string[] = [];
+  const issued: string[] = [], revoked: string[] = [];
   let updated = 0;
   const stale: RosterIssue[] = [];
   ctx.db.transaction(() => {
@@ -131,20 +151,44 @@ async function main() {
         birthDate: p.birthDate ?? existing?.birthDate ?? '1900-01-01',
         documentNumber: p.document, club: p.club, photoUrl, source: existing?.source === 'online' ? 'online' : 'import'
       };
+      // Otra fila ya tiene este nombre + nacimiento + academia (p. ej. un registro viejo con el
+      // documento mal digitado): se conserva la fecha anterior para no chocar y se avisa.
+      const owner = existing && ctx.persons.dedupeOwner(person);
+      if (existing && owner && owner !== existing.id) {
+        person.birthDate = existing.birthDate;
+        issues.push({ where: p.club, message: `${p.firstName} ${p.lastName}: hay otro registro con el mismo nombre y fecha de nacimiento (documento distinto). Revisa el reporte de sobrantes.` });
+      }
       const row = existing ? (updated++, ctx.persons.updateById(person)) : ctx.persons.upsert(person);
       const zones = unionZones(p.roles, ctx.config);
       const creds = ctx.credentials.byPerson(row.id).filter((c) => c.status !== 'REVOKED');
       for (const role of p.roles) {
         const have = creds.find((c) => c.roleCode === role);
         if (!have) { issued.push(ctx.credentials.issue({ person: row, roleCode: role, zones }).id); continue; }
-        if (have.zones.join() !== zones.join()) stale.push({ where: have.id, message: `${have.displayName}: sus zonas cambiaron (${have.zones.join(',')} → ${zones.join(',')}); re-emítela antes de imprimir.` });
+        if (have.zones.join() !== zones.join() && reissueZones) {
+          const next = ctx.credentials.reissue(have.id, cliActor(), 'Zonas nuevas por cambio de roles', zones);
+          ctx.audit.append(cliActor(), 'CREDENTIAL_REISSUED', { credentialId: have.id, fromVersion: have.version, toVersion: next.version, reason: 'Zonas nuevas por cambio de roles' });
+          stale.push({ where: have.id, message: `${have.displayName}: re-emitida con zonas ${zones.join(',')} (v${next.version}).` });
+        } else if (have.zones.join() !== zones.join()) stale.push({ where: have.id, message: `${have.displayName}: sus zonas cambiaron (${have.zones.join(',')} → ${zones.join(',')}); re-emítela antes de imprimir.` });
       }
     }
-    ctx.audit.append(cliActor(), 'ROSTER_IMPORTED', { people: people.length, issued, updated, source: 'archivo' });
+    // Sobrantes: cargados desde archivo antes, con credencial activa, y ya no están en el Excel.
+    const inRoster = new Set(people.map((p) => p.document));
+    for (const old of ctx.persons.all()) {
+      if (old.source !== 'import' || inRoster.has(cleanDocument(old.documentNumber))) continue;
+      for (const c of ctx.credentials.byPerson(old.id).filter((x) => x.status !== 'REVOKED')) {
+        if (!revokeLeftovers) { issues.push({ where: c.id, message: `${c.displayName} (${c.roleCode}, ${old.club ?? ''}) ya no está en el Excel; su credencial sigue activa. Corre con --anular-sobrantes para anularla.` }); continue; }
+        const reason = 'Ya no está en la nómina del Excel (o su documento se corrigió).';
+        ctx.credentials.revoke(c.id, cliActor(), reason);
+        ctx.audit.append(cliActor(), 'CREDENTIAL_REVOKED', { credentialId: c.id, reason });
+        revoked.push(c.id);
+        issues.push({ where: c.id, message: `${c.displayName} (${c.roleCode}): anulada, ya no está en el Excel.` });
+      }
+    }
+    ctx.audit.append(cliActor(), 'ROSTER_IMPORTED', { people: people.length, issued, revoked, updated, source: 'archivo' });
   })();
   issues.push(...stale);
   writeFileSync(reportPath, report(issues, issued), { mode: 0o600 });
-  console.log(`Credenciales emitidas: ${issued.length} · personas actualizadas: ${updated} · observaciones: ${issues.length}`);
+  console.log(`Credenciales emitidas: ${issued.length} · anuladas: ${revoked.length} · personas actualizadas: ${updated} · observaciones: ${issues.length}`);
   console.log(`Reporte: ${reportPath} (tiene datos personales: no lo compartas)`);
 }
 

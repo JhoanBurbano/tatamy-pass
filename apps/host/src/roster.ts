@@ -52,31 +52,62 @@ export function excelDate(v: unknown): string | undefined {
   return s ? normalizeBirthDate(s) ?? undefined : undefined;
 }
 
+/** Clave de nombre que no depende del orden ni de tildes: "Pérez Ana" y "Ana Perez" coinciden. */
+export function nameKey(s: string): string {
+  return normalizeName(s).split(' ').filter(Boolean).sort().join(' ');
+}
+
+/** Busca el documento de una persona por nombre (y academia, si hay homónimos). */
+export type DocumentLookup = (firstName: string, lastName: string, club: string) => string | undefined;
+
 /**
- * Hoja de competidores: busca la fila de encabezados (la que tiene "Documento"
- * y "Apellidos") y lee cada fila con documento. Columnas de categoría: las que
- * empiezan por "Cat.".
+ * Índice nombre → documento a partir de las fotos de competidores
+ * (`<Academia>/<Apellidos Nombres> - <documento>.jpg`). Para hojas sin columna
+ * "Documento" (p. ej. el Excel de la academia). Si dos personas comparten nombre,
+ * desempata por academia; si aun así hay duda, no devuelve nada.
  */
-export function parseCompetitorSheet(rows: unknown[][]): { people: RosterPerson[]; issues: RosterIssue[] } {
+export function documentLookupFromPhotos(photos: Array<{ name: string; document: string; club: string }>): DocumentLookup {
+  const byName = new Map<string, Array<{ document: string; club: string }>>();
+  for (const p of photos) { const k = nameKey(p.name); byName.set(k, [...(byName.get(k) ?? []), p]); }
+  return (firstName, lastName, club) => {
+    const hits = [...new Map((byName.get(nameKey(`${firstName} ${lastName}`)) ?? []).map((h) => [h.document, h])).values()];
+    if (hits.length === 1) return hits[0].document;
+    const same = hits.filter((h) => normalizeName(h.club) === normalizeName(club));
+    return same.length === 1 ? same[0].document : undefined;
+  };
+}
+
+/**
+ * Hoja de competidores: busca la fila de encabezados (la que tiene "Apellidos" y
+ * "Documento" o "Nombres") y lee cada fila. Si la hoja no trae columna
+ * "Documento", lo toma de `documentFor` (las fotos). Categorías: columnas que
+ * empiezan por "Cat." o la columna "Categorías oficiales SportData" (una por línea).
+ */
+export function parseCompetitorSheet(rows: unknown[][], documentFor?: DocumentLookup): { people: RosterPerson[]; issues: RosterIssue[] } {
   const issues: RosterIssue[] = [];
-  const headerIdx = rows.findIndex((r) => r.some((c) => cell(c) === 'Documento') && r.some((c) => cell(c) === 'Apellidos'));
+  const has = (r: unknown[], name: string) => r.some((c) => cell(c) === name);
+  const headerIdx = rows.findIndex((r) => has(r, 'Apellidos') && (has(r, 'Documento') || (!!documentFor && has(r, 'Nombres'))));
   if (headerIdx < 0) return { people: [], issues: [{ where: 'Competidores', message: 'No encontré la fila de encabezados (Apellidos, Nombres, Documento…).' }] };
   const header = rows[headerIdx].map(cell);
   const col = (name: string) => header.indexOf(name);
   const [cLast, cFirst, cClub, cDoc, cBirth] = [col('Apellidos'), col('Nombres'), col('Academia'), col('Documento'), col('Fecha de nacimiento')];
   const catCols = header.map((h, i) => (h.startsWith('Cat.') ? i : -1)).filter((i) => i >= 0);
+  const cSportData = header.findIndex((h) => h.startsWith('Categorías oficiales'));
   const people: RosterPerson[] = [];
   rows.slice(headerIdx + 1).forEach((r, i) => {
     const line = `Competidores fila ${headerIdx + i + 2}`;
-    const document = cleanDocument(r[cDoc]);
-    const firstName = cell(r[cFirst]), lastName = cell(r[cLast]);
+    const firstName = cell(r[cFirst]), lastName = cell(r[cLast]), club = cell(r[cClub]);
+    const document = cDoc >= 0 ? cleanDocument(r[cDoc]) : cleanDocument(firstName || lastName ? documentFor?.(firstName, lastName, club) : '');
     if (!document && !firstName && !lastName) return;
-    if (!document) { issues.push({ where: line, message: `${firstName} ${lastName}: sin documento, no se carga.` }); return; }
+    if (!document) { issues.push({ where: line, message: cDoc >= 0 ? `${firstName} ${lastName}: sin documento, no se carga.` : `${firstName} ${lastName}: no encontré su foto con documento (o hay dos con el mismo nombre); no se carga.` }); return; }
     const birthDate = excelDate(r[cBirth]);
     if (!birthDate) issues.push({ where: line, message: `${firstName} ${lastName}: sin fecha de nacimiento válida.` });
     people.push({
-      document, firstName, lastName, club: cell(r[cClub]), birthDate, roles: ['COMP'],
-      categories: catCols.map((c) => cell(r[c])).filter(Boolean)
+      document, firstName, lastName, club, birthDate, roles: ['COMP'],
+      categories: [
+        ...catCols.map((c) => cell(r[c])),
+        ...(cSportData >= 0 ? cell(r[cSportData]).split(/\r?\n/).map((l) => l.trim().split(/\s+/)[0] ?? '') : [])
+      ].filter(Boolean)
     });
   });
   return { people, issues };
@@ -127,7 +158,6 @@ export function mergeRoster(competitors: RosterPerson[], staff: StaffEntry[], co
     if (prev) { issues.push({ where: 'Competidores', message: `Documento ${c.document} repetido (${prev.firstName} ${prev.lastName} y ${c.firstName} ${c.lastName}); se deja el primero.` }); continue; }
     byDoc.set(c.document, { ...c, photo: competitorPhotos.get(c.document) });
   }
-  const nameKey = (s: string) => normalizeName(s).split(' ').sort().join(' ');
   const competitorsByName = new Map(competitors.map((c) => [nameKey(`${c.firstName} ${c.lastName}`), c]));
   for (const s of staff) {
     const p = byDoc.get(s.document);

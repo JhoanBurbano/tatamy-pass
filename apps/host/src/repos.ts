@@ -148,6 +148,12 @@ export class PersonRepo {
     return this.byId(p.id)!;
   }
 
+  /** Id de la persona que ya tiene la clave de dedupe (nombre + nacimiento + academia) de `p`, si existe. */
+  dedupeOwner(p: Pick<Person, 'firstName' | 'lastName' | 'birthDate' | 'club'>): string | undefined {
+    const r = this.db.prepare('SELECT id FROM persons WHERE dedupe_key = ?').get(hashKey(dedupeKey(p))) as { id: string } | undefined;
+    return r?.id;
+  }
+
   byDedupeKey(key: string): PersonRow | undefined {
     const r = this.db.prepare('SELECT * FROM persons WHERE dedupe_key = ?').get(key) as Record<string, string | null> | undefined;
     return r ? this.rowToPerson(r) : undefined;
@@ -427,15 +433,16 @@ export class CredentialRepo {
   }
 
   /** Re-emite: incrementa versión, firma token nuevo y revoca las anteriores. */
-  reissue(id: string, by: string, reason: string): CredentialRow {
+  /** Nueva versión (la anterior queda anulada). Con `zones`, la versión nueva lleva esas zonas. */
+  reissue(id: string, by: string, reason: string, zones?: string[]): CredentialRow {
     const cur = this.byId(id);
     if (!cur) throw new Error('Credencial no encontrada');
     const at = nowIso();
-    const next: Credential = { ...publicCredential(cur), version: cur.version + 1, status: 'ISSUED', updatedAt: at };
+    const next: Credential = { ...publicCredential(cur), ...(zones ? { zones } : {}), version: cur.version + 1, status: 'ISSUED', updatedAt: at };
     const token = signCredentialToken(next, this.key);
     this.db.transaction(() => {
-      this.db.prepare('UPDATE credentials SET version = ?, status = ?, token = ?, kid = ?, updated_at = ? WHERE id = ?')
-        .run(next.version, next.status, token, this.key.kid, at, id);
+      this.db.prepare('UPDATE credentials SET version = ?, status = ?, token = ?, kid = ?, zones_json = ?, updated_at = ? WHERE id = ?')
+        .run(next.version, next.status, token, this.key.kid, JSON.stringify(next.zones), at, id);
       this.db.prepare('INSERT INTO revocations (credential_id, version, reason, at, by) VALUES (?, ?, ?, ?, ?)')
         .run(id, cur.version, `Re-emisión: ${reason}`, at, by);
     })();

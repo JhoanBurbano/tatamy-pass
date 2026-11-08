@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
-import { createDefaultConfig, generateKeyPair } from '@tatami/core';
+import { createDefaultConfig, generateKeyPair, verifyToken } from '@tatami/core';
 import { buildApp } from '../src/server.js';
 import { localPhotoName } from '../src/photos.js';
 import { printableCredentials, credentialsPdf } from '../src/printing.js';
-import { cleanDocument, excelDate, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, splitStaffName, unionZones } from '../src/roster.js';
+import { cleanDocument, documentLookupFromPhotos, excelDate, mergeRoster, parseCompetitorSheet, parseMissingPhotoList, parsePhotoFileName, splitStaffName, unionZones } from '../src/roster.js';
 import { purgePii } from '../src/purge.js';
 import { requireEventEnv } from '../src/cli-guard.js';
 
@@ -35,6 +35,25 @@ describe('roster: lectura de la nómina', () => {
     ]);
     expect(issues.map((i) => i.message)).toEqual(['Documento Sin: sin documento, no se carga.', 'Fecha Sin: sin fecha de nacimiento válida.']);
     expect(parseCompetitorSheet([['otra cosa']]).issues[0].message).toMatch(/encabezados/);
+  });
+
+  it('lee el Excel sin columna Documento tomando el documento de la foto, y las categorías de SportData', () => {
+    const lookup = documentLookupFromPhotos([
+      { name: 'Pérez Gómez Ana María', document: '1061000001', club: 'Academia Uno' },
+      { name: 'Ruiz Juan', document: '1061000002', club: 'Academia Uno' },
+      { name: 'Ruiz Juan', document: '1061000003', club: 'Academia Dos' }
+    ]);
+    const rows = [
+      ['Foto', 'Apellidos', 'Nombres', 'Academia', 'Género', 'Fecha de nacimiento', 'Categorías oficiales SportData'],
+      [null, 'Perez Gomez', 'Ana Maria', 'Academia Uno', 'F', 41881, '1116 Formas 12-14 F 6-5 Gup\n2247 Combate 12-14 F'],
+      [null, 'Ruiz', 'Juan', 'Academia Dos', 'M', 41767, ''],
+      [null, 'Sin Foto', 'Nadie', 'Academia Uno', 'M', 41767, '']
+    ];
+    const { people, issues } = parseCompetitorSheet(rows, lookup);
+    expect(people.map((p) => [p.document, p.categories])).toEqual([['1061000001', ['1116', '2247']], ['1061000003', []]]);
+    expect(issues.map((i) => i.message)).toEqual(['Nadie Sin Foto: no encontré su foto con documento (o hay dos con el mismo nombre); no se carga.']);
+    // sin lookup, una hoja sin "Documento" no se reconoce como nómina
+    expect(parseCompetitorSheet(rows).people).toEqual([]);
   });
 
   it('entiende los nombres de archivo de fotos y la lista SIN_FOTO.txt', () => {
@@ -106,6 +125,18 @@ describe('fotos locales e impresión', () => {
     expect(Buffer.from(r.rawPayload).equals(PNG)).toBe(true);
     expect((await app.inject({ method: 'GET', url: '/photos/..%2F..%2Fdata%2Ftatami.db' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: `/photos/${'0'.repeat(32)}.jpg` })).statusCode).toBe(404);
+  });
+
+  it('re-emitir con zonas nuevas firma la versión nueva con esas zonas y anula la anterior; dedupeOwner encuentra al homónimo', () => {
+    const person = app.ctx.persons.upsert({ id: 'p-zonas', firstName: 'Juez', lastName: 'Zonas', birthDate: '1990-01-01', club: 'Academia', source: 'import' });
+    const cred = app.ctx.credentials.issue({ person, roleCode: 'JUR', zones: ['G'] });
+    const next = app.ctx.credentials.reissue(cred.id, 'cli:test', 'Zonas nuevas', ['G', 'W']);
+    expect(next.version).toBe(cred.version + 1);
+    expect(app.ctx.credentials.byId(cred.id)!.zones).toEqual(['G', 'W']);
+    const v = verifyToken(next.token, app.ctx.config.signingKeys);
+    expect(v.ok && v.payload.z).toEqual(['G', 'W']);
+    expect(app.ctx.persons.dedupeOwner({ firstName: 'juez', lastName: 'ZONAS', birthDate: '1990-01-01', club: 'Academia' })).toBe('p-zonas');
+    expect(app.ctx.persons.dedupeOwner({ firstName: 'Otro', lastName: 'Nombre', birthDate: '1990-01-01', club: 'Academia' })).toBeUndefined();
   });
 
   it('la credencial impresa lleva la foto; con sangrado la página crece y marca la caja de corte', async () => {
