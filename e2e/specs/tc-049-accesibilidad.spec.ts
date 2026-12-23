@@ -5,7 +5,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { enrollScanner, host, SKIP_REGISTRATION } from '../helpers.js';
+import { enrollScanner, host, SKIP_REGISTRATION, tamperSignature } from '../helpers.js';
 import { REGISTRATION_URL } from '../ports.js';
 
 /**
@@ -48,7 +48,7 @@ test('TC-049 scanner: pantalla Resultado verde y roja (axe) y botones ≥ 48 px'
   await axe(page, 'scanner · resultado verde', ['meta-viewport']);
   await page.getByTestId('result-next').click();
   // Rojo (zona no permitida para GEN en… G sí entra; usamos una firma alterada).
-  const bad = cred.token.slice(0, -1) + (cred.token.endsWith('A') ? 'B' : 'A');
+  const bad = tamperSignature(cred.token);
   const r2 = await page.evaluate((t) => window.__tpScan!(t), bad);
   expect(r2.decision).toBe('DENY');
   await expect(page.getByTestId('result')).toHaveAttribute('data-decision', 'DENY');
