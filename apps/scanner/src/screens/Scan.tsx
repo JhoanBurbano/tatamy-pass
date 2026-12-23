@@ -10,6 +10,7 @@ import { Result, type ExceptionRequest } from './Result.js';
 import { ManualEntry } from './ManualEntry.js';
 import { DirectionPrompt } from './DirectionPrompt.js';
 import type { ReasonResult } from './ReasonSheet.js';
+import { DEMO, DEMO_KEYS, DEMO_LABELS, demoToken, fetchDemoScenarios, type DemoKind } from '../demo.js';
 
 export type { Direction };
 
@@ -42,7 +43,8 @@ export function Scan({ device, config, operator, onScanned }: { device: DeviceSe
   const sessionRef = useRef<CameraSession>(null);
   const busyRef = useRef(false);
   const dedupeRef = useRef(createDedupe(DOUBLE_READ_MS));
-  const cameraOk = hasCamera();
+  // En modo demo no se abre la cámara (sin aviso de permisos en el video): visor de muestra.
+  const cameraOk = hasCamera() && !DEMO;
   const zoneName = config.zones.find((z) => z.code === device.zone)?.name ?? device.zone;
 
   const run = useCallback(async (raw: string, opts: ProcessOptions): Promise<ScanOutcome | undefined> => {
@@ -133,6 +135,27 @@ export function Scan({ device, config, operator, onScanned }: { device: DeviceSe
     });
   }
 
+  // Modo demo: teclas 1–4 (o la barra) disparan válido, anti-passback, revocado y alterado.
+  const busyDemo = useRef(false);
+  const demo = useCallback(async (kind: DemoKind) => {
+    if (busyDemo.current) return;
+    busyDemo.current = true;
+    try { await run(await demoToken(kind), { direction: directionFor(mode) ?? 'IN' }); } finally { busyDemo.current = false; }
+  }, [run, mode]);
+  const [demoBar, setDemoBar] = useState(true);
+  useEffect(() => {
+    if (!DEMO) return;
+    void fetchDemoScenarios().catch(() => undefined);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const kind = DEMO_KEYS[e.key];
+      if (kind) { e.preventDefault(); void demo(kind); }
+      else if (e.key === 'h' || e.key === 'H') setDemoBar((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [demo]);
+
   function onManual(id: string, reason: ReasonResult) {
     void handle(id, { manual: { reason: reason.reason, by: operator, meta: { type: 'manual_entry', reasonCode: reason.reasonCode } } });
   }
@@ -173,7 +196,7 @@ export function Scan({ device, config, operator, onScanned }: { device: DeviceSe
         {mode === 'BOTH' && <small>Pregunta en cada lectura</small>}
       </div>
 
-      {cameraOk && !cameraError ? (
+      {(cameraOk || DEMO) && !cameraError ? (
         <div className={`viewfinder ${blocked ? 'blocked' : ''}`} data-testid="viewfinder">
           <video ref={videoRef} muted playsInline />
           <div className="frame">
@@ -190,6 +213,14 @@ export function Scan({ device, config, operator, onScanned }: { device: DeviceSe
           <p className="muted">{cameraError ?? 'Este navegador no da acceso a la cámara (se necesita HTTPS). Usa Ingreso manual con el ID corto o el nombre.'}</p>
           {cameraError && <button className="btn secondary" type="button" style={{ marginTop: 10 }} onClick={() => { primeAudio(); setCameraError(undefined); }}>Reintentar</button>}
           {!hasBarcodeDetector() && <p className="muted" style={{ marginTop: 6 }}>Lector QR: @zxing/browser (fallback).</p>}
+        </div>
+      )}
+
+      {DEMO && demoBar && (
+        <div className="demo-bar" role="group" aria-label="Demo: simular una lectura" data-testid="demo-bar">
+          {(Object.keys(DEMO_LABELS) as DemoKind[]).map((k, i) => (
+            <button key={k} type="button" className={`demo-btn ${k}`} onClick={() => void demo(k)}><kbd>{i + 1}</kbd>{DEMO_LABELS[k]}</button>
+          ))}
         </div>
       )}
 

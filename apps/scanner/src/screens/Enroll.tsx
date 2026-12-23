@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { hasCamera, startCamera, type CameraSession } from '../camera.js';
 import { enrollDevice } from '../sync.js';
 import type { DeviceSettings } from '../db.js';
+import { DEMO, fetchDemoEnrollment } from '../demo.js';
 
 /**
  * Enrolamiento: el supervisor genera un código en el host. Se puede escanear
@@ -33,6 +34,25 @@ export function Enroll({ onDone }: { onDone: (d: DeviceSettings) => void }) {
     }).then((s) => { if (alive) sessionRef.current = s; else s.stop(); }).catch((e) => { setError(`No se pudo abrir la cámara: ${(e as Error).message}`); setScanning(false); });
     return () => { alive = false; sessionRef.current?.stop(); sessionRef.current = null; };
   }, [scanning]);
+
+  // Modo demo: se enrola solo contra el host de `npm run demo` (sin cámara ni datos a mano).
+  useEffect(() => {
+    if (!DEMO) return;
+    let alive = true;
+    setBusy(true);
+    fetchDemoEnrollment()
+      .then(async (e) => {
+        if (!alive) return;
+        setHostUrl(e.hostUrl); setToken(e.token); setPin(e.pin); setPin2(e.pin);
+        localStorage.setItem('tp.hostUrl', e.hostUrl);
+        const d = await enrollDevice(e.hostUrl, e.token, e.pin);
+        if (alive) onDone(d);
+      })
+      .catch((e) => { if (alive) setError((e as Error).message); })
+      .finally(() => { if (alive) setBusy(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function submit() {
     setError(undefined);

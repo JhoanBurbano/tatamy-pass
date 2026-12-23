@@ -21,6 +21,7 @@ import { ShiftSummary } from './screens/ShiftSummary.js';
 import { Install } from './screens/Install.js';
 import { radioClient, type RadioState } from './radio/index.js';
 import { RadioPanel } from './radio/RadioPanel.js';
+import { DEMO, demoRunChanged } from './demo.js';
 
 type Screen = 'loading' | 'enroll' | 'pin' | 'locked' | 'zone' | 'scan' | 'pending' | 'summary' | 'shift-ended' | 'install';
 
@@ -62,7 +63,10 @@ export function App() {
   // Carga inicial
   useEffect(() => {
     void (async () => {
-      const d = await getDevice();
+      let d = await getDevice();
+      // Modo demo: si `npm run demo` se reinició (base nueva), se olvida el enrolamiento viejo y se enrola de nuevo.
+      const newDemoRun = DEMO && await demoRunChanged();
+      if (newDemoRun && d) { await resetDevice(); closeSession(); d = undefined; }
       if (!d) return setScreen('enroll');
       setDevice(d);
       setConfig(await getConfig());
@@ -118,7 +122,8 @@ export function App() {
 
   // Tatami Radio: encendida mientras hay turno activo (en primer plano); se apaga al bloquear o cerrar turno.
   useEffect(() => {
-    if (!inSession || !device) return;
+    // En modo demo no se enciende (pediría el micrófono en medio de la grabación).
+    if (!inSession || !device || DEMO) return;
     void radioClient.start({ hostUrl: device.hostUrl, token: device.deviceToken });
     return () => { radioClient.stop(); setRadioOpen(false); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -269,7 +274,10 @@ export function App() {
 
       {inSession && (
         <div className="row">
-          <span className="pill" data-testid="device-pill">{device!.name} · zona {device!.zone} · {describeMode(device!.mode)}</span>
+          <span className="pill device" data-testid="device-pill" title={`${device!.name} · zona ${device!.zone} · ${describeMode(device!.mode)}`}>
+            <span className="ellipsis">{device!.name}</span>
+            <span className="sr-only"> · zona {device!.zone} · {describeMode(device!.mode)}</span>
+          </span>
           <button type="button" className={`pill ${status.pending > 0 ? 'warn' : ''}`} data-testid="pending-pill" style={{ border: 'none', cursor: 'pointer' }} onClick={() => setScreen(screen === 'pending' ? 'scan' : 'pending')}>
             Pendientes: <span data-testid="pending-count">{status.pending}</span>
           </button>
