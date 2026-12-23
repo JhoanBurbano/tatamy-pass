@@ -106,7 +106,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function Spinner({ text = 'Cargando…' }: { text?: string }) {
-  return <div className="muted small spinner">{text}</div>;
+  return <div className="muted small spinner" role="status"><span className="spin" aria-hidden />{text}</div>;
 }
 
 export function ErrorBox({ text }: { text: string | null }) {

@@ -47,6 +47,11 @@ export interface BadgeAsset {
   /** `image/png`, `image/jpeg` o `image/svg+xml`. */
   mime: 'image/png' | 'image/jpeg' | 'image/svg+xml';
   dataBase64: string;
+  /**
+   * Logo de ejemplo que trae la plantilla del piloto. No se imprime: el diseñador
+   * avisa "faltan N logos" hasta que se suba el definitivo (que no lleva esta marca).
+   */
+  placeholder?: boolean;
 }
 
 /** Rectángulo en mm desde la esquina superior izquierda de la tarjeta (sin sangrado). */
@@ -160,9 +165,12 @@ export interface BadgeTemplate {
   assets: Record<string, BadgeAsset>;
   /**
    * Qué datos personales se imprimen (Ley 1581): aunque la persona los haya dado, el
-   * administrador decide si van en el plástico. Por defecto todo en `true` para el piloto.
+   * administrador decide si van en el plástico. Por defecto solo el documento, enmascarado
+   * (`****1223`); EPS y contacto de emergencia se activan si la operación los necesita.
+   * `maskDocument` es opcional para que las plantillas guardadas antes sigan valiendo
+   * (ausente = documento completo, como se imprimía).
    */
-  privacy: { printDocument: boolean; printEps: boolean; printEmergency: boolean };
+  privacy: { printDocument: boolean; printEps: boolean; printEmergency: boolean; maskDocument?: boolean };
   /** Opcional: fondo de arte por lado con los datos encima (ver `BadgeArtwork`). */
   artwork?: BadgeArtwork;
 }
@@ -182,7 +190,7 @@ const svg = (s: string) => (typeof btoa === 'function' ? btoa(unescape(encodeURI
 function logoPlaceholder(lines: string[], color = '#0F2A6B'): BadgeAsset {
   const fs = (l: string, base: number) => Math.min(base, Math.floor(330 / Math.max(l.length, 1)));
   const text = lines.map((l, i) => `<text x="100" y="${lines.length === 1 ? 46 : 32 + i * 24}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="${fs(l, lines.length === 1 ? 26 : 18)}" fill="${color}">${l}</text>`).join('');
-  return { name: lines.join(' '), mime: 'image/svg+xml', dataBase64: svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80"><rect x="1" y="1" width="198" height="78" rx="8" fill="none" stroke="${color}" stroke-opacity="0.35" stroke-dasharray="4 3"/>${text}</svg>`) };
+  return { name: lines.join(' '), placeholder: true, mime: 'image/svg+xml', dataBase64: svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80"><rect x="1" y="1" width="198" height="78" rx="8" fill="none" stroke="${color}" stroke-opacity="0.35" stroke-dasharray="4 3"/>${text}</svg>`) };
 }
 
 /** Silueta sencilla de una torre con cúpula (recuerda la torre de la catedral de Popayán). Placeholder. */
@@ -247,7 +255,7 @@ export function defaultBadgeTemplate(): BadgeTemplate {
       'sponsor-3': logoPlaceholder(['Patrocinador 3'], '#101828'),
       'sponsor-4': logoPlaceholder(['Patrocinador 4'], '#101828')
     },
-    privacy: { printDocument: true, printEps: true, printEmergency: true }
+    privacy: { printDocument: true, maskDocument: true, printEps: false, printEmergency: false }
   };
 }
 
@@ -347,7 +355,10 @@ export function validateBadgeTemplate(input: unknown): TemplateError[] {
     else if (a.dataBase64.length * 0.75 > MAX_ASSET_BYTES) err(`assets.${id}.dataBase64`, 'El archivo pesa más de 1 MB. Reduce la imagen antes de subirla.');
   }
   if (!isObj(t.privacy)) err('privacy', 'Falta la sección de privacidad.');
-  else for (const k of ['printDocument', 'printEps', 'printEmergency'] as const) if (typeof t.privacy[k] !== 'boolean') err(`privacy.${k}`, 'Indica sí o no.');
+  else {
+    for (const k of ['printDocument', 'printEps', 'printEmergency'] as const) if (typeof t.privacy[k] !== 'boolean') err(`privacy.${k}`, 'Indica sí o no.');
+    if (t.privacy.maskDocument !== undefined && typeof t.privacy.maskDocument !== 'boolean') err('privacy.maskDocument', 'Indica sí o no.');
+  }
   if (t.artwork !== undefined) validateArtwork(t.artwork, t, err);
   return errors;
 }
@@ -450,7 +461,7 @@ export function resolveBadgeFields(template: BadgeTemplate, cred: Credential, pe
     let value = '';
     switch (f.source) {
       case 'person.name': value = cred.displayName; break;
-      case 'person.document': value = template.privacy.printDocument ? person?.documentNumber ?? '' : ''; break;
+      case 'person.document': value = template.privacy.printDocument ? (template.privacy.maskDocument ? maskDocument(person?.documentNumber) : person?.documentNumber ?? '') : ''; break;
       case 'person.club': value = cred.club ?? ''; break;
       case 'person.delegation': value = person?.delegation ?? ''; break;
       case 'credential.category': value = config.ageCategories.find((c) => c.code === cred.categoryCode)?.name ?? cred.categoryCode ?? ''; break;
@@ -460,6 +471,19 @@ export function resolveBadgeFields(template: BadgeTemplate, cred: Credential, pe
     out.push({ key: f.key, label: f.label, value, labelColor: color(f.labelColor) });
   }
   return out;
+}
+
+/** Documento enmascarado para el plástico: solo los 4 últimos dígitos (`****1223`). */
+export function maskDocument(doc: string | undefined): string {
+  if (!doc) return '';
+  const clean = doc.replace(/\s+/g, '');
+  return clean.length <= 4 ? '****' : `****${clean.slice(-4)}`;
+}
+
+/** Ids de logos usados en la plantilla (pie y patrocinadores) que aún son de ejemplo o no existen. */
+export function missingLogos(template: BadgeTemplate): string[] {
+  const used = [...template.front.footer.logos, ...template.back.sponsors.logos, ...template.back.footer.logos];
+  return [...new Set(used)].filter((id) => !template.assets[id] || template.assets[id].placeholder);
 }
 
 /** Color e icono de la banda del rol. */
@@ -475,7 +499,7 @@ export function filterPersonForBadge(template: BadgeTemplate, person: Person | u
   if (!person) return undefined;
   const p = template.privacy;
   return {
-    documentNumber: p.printDocument ? person.documentNumber : undefined,
+    documentNumber: p.printDocument ? (p.maskDocument ? maskDocument(person.documentNumber) : person.documentNumber) : undefined,
     delegation: person.delegation,
     emergencyContact: p.printEmergency ? person.emergencyContact : undefined,
     eps: p.printEps ? person.eps : undefined

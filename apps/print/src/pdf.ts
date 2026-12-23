@@ -276,8 +276,9 @@ async function header(c: Card, assets: AssetCache, config: EventConfig) {
   c.spaced(texts.dateLine, c.w / 2, 30.6, 5.6, fonts.displayBold, primary, 1.2, 'center');
 }
 
-async function footer(c: Card, assets: AssetCache, logos: string[], yTop: number) {
+async function footer(c: Card, assets: AssetCache, allLogos: string[], yTop: number) {
   const { t } = c;
+  const logos = allLogos.filter((id) => !assets.isPlaceholder(id));
   const gold = hex(t.colors.gold), muted = hex(t.colors.muted);
   // fondo blanco translúcido para que las franjas no tapen los logos
   c.rect(-c.bleed, yTop + 0.4, c.w + 2 * c.bleed, c.h - yTop - 0.4 + c.bleed, { color: WHITE, opacity: 0.88 });
@@ -517,15 +518,16 @@ async function back(c: Card, assets: AssetCache, cred: PrintableCredential, conf
     y += h + 2;
   }
   // patrocinadores
-  if (b.sponsors.logos.length) {
+  const sponsors = b.sponsors.logos.filter((id) => !assets.isPlaceholder(id));
+  if (sponsors.length) {
     const h = 16;
     c.rect(7, y, c.w - 14, h, { color: WHITE, border, borderWidth: 0.5 });
     c.icon(b.sponsors.icon, 9.5, y + 1.6, 4, primary);
     c.text(b.sponsors.title, 15, y + 1.3, 5.6, fonts.displayBold, accent);
-    const n = b.sponsors.logos.length;
+    const n = sponsors.length;
     const cell = (c.w - 14 - 3) / n;
     for (let i = 0; i < n; i++) {
-      const e = await assets.get(b.sponsors.logos[i]);
+      const e = await assets.get(sponsors[i]);
       c.image(e, 8.5 + i * cell + 0.8, y + 5.5, cell - 1.6, h - 6.5, muted);
     }
     y += h + 2;

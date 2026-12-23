@@ -4,11 +4,14 @@
  * 600 ms), subida de logos, restablecer, exportar e importar JSON.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BADGE_FIELD_SOURCES, BADGE_ICONS, type BadgeField, type BadgeIcon, type BadgeTemplate } from '@tatami/core';
+import { BADGE_FIELD_SOURCES, BADGE_ICONS, missingLogos, type BadgeField, type BadgeIcon, type BadgeTemplate } from '@tatami/core';
 import { api, apiBlob, bytes } from '../api.js';
 import { Card, Confirm, ErrorBox, Field, Spinner, Tag, errorText, useToast } from '../ui.jsx';
 
 type Errors = Array<{ path: string; message: string }>;
+
+/** Última vista previa generada: al volver a esta página se muestra al instante mientras llega la nueva. */
+let lastPreview: { url: string; kind: 'png' | 'pdf' } | null = null;
 interface RoleInfo { code: string; name: string; color: string }
 
 const COLOR_LABELS: Record<keyof BadgeTemplate['colors'], string> = {
@@ -60,6 +63,7 @@ function LogoList({ t, ids, onChange, disabled, label }: { t: BadgeTemplate; ids
 
 function AssetThumb({ asset }: { asset?: BadgeTemplate['assets'][string] }) {
   if (!asset) return <span className="tag bad">falta</span>;
+  if (asset.placeholder) return <span className="tag warn" title="Logo de ejemplo: no se imprime hasta que subas el definitivo">ejemplo</span>;
   return <img alt="" src={`data:${asset.mime};base64,${asset.dataBase64}`} style={{ width: 54, height: 24, objectFit: 'contain', background: '#fff', border: '1px solid var(--line)', borderRadius: 4 }} />;
 }
 
@@ -71,7 +75,7 @@ export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[]
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(() => lastPreview?.url ?? null);
   const [previewState, setPreviewState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [previewRole, setPreviewRole] = useState('COMP');
   const [previewLayout, setPreviewLayout] = useState<'duplex' | 'two-pages'>('duplex');
@@ -80,11 +84,12 @@ export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[]
   const importRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   /** PNG (si el host tiene poppler) o PDF en iframe. */
-  const [previewKind, setPreviewKind] = useState<'png' | 'pdf'>('png');
+  const [previewKind, setPreviewKind] = useState<'png' | 'pdf'>(() => lastPreview?.kind ?? 'png');
 
   const load = () => api<{ template: BadgeTemplate }>('/print/template').then((r) => { setT(structuredClone(r.template)); setSaved(r.template); setErrors([]); }).catch((e) => setError(errorText(e)));
   useEffect(() => { void load(); }, []);
 
+  const missing = useMemo(() => (t ? missingLogos(t) : []), [t]);
   const dirty = useMemo(() => JSON.stringify(t) !== JSON.stringify(saved), [t, saved]);
   const err = (path: string) => errors.find((e) => e.path === path)?.message;
   const patch = (fn: (d: BadgeTemplate) => void) => setT((cur) => { if (!cur) return cur; const d = structuredClone(cur); fn(d); return d; });
@@ -109,6 +114,7 @@ export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[]
         }
         const url = URL.createObjectURL(blob);
         setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return url; });
+        lastPreview = { url, kind };
         setPreviewState('idle');
         setErrors([]);
       } catch (e) {
@@ -194,11 +200,17 @@ export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[]
   return (
     <div className="grid-2" style={{ gridTemplateColumns: 'minmax(0, 1fr) minmax(320px, 440px)' }}>
       <div className="stack">
+        {missing.length > 0 && (
+          <div className="warn-box" data-testid="missing-logos">
+            {missing.length === 1 ? 'Falta 1 logo' : `Faltan ${missing.length} logos`} ({missing.map((id) => t.assets[id]?.name ?? id).join(', ')}). Los de ejemplo no se imprimen: sube los definitivos antes de crear lotes.
+          </div>
+        )}
         <div className="inline" style={{ justifyContent: 'space-between' }}>
           <div className="inline">
             <strong>{t.name}</strong> <span className="muted small mono">{t.id} · {t.size.widthMm} × {t.size.heightMm} mm</span>
             {dirty && <Tag tone="warn">Cambios sin guardar</Tag>}
             {errors.length > 0 && <Tag tone="bad">{errors.length} {errors.length === 1 ? 'error' : 'errores'}</Tag>}
+            {missing.length > 0 && <Tag tone="warn">{missing.length === 1 ? 'Falta 1 logo' : `Faltan ${missing.length} logos`}</Tag>}
           </div>
           <div className="inline">
             <button className="btn sm" onClick={exportJson}>Exportar plantilla (.json)</button>
@@ -344,6 +356,7 @@ export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[]
         <Section title="Privacidad: qué datos personales se imprimen">
           <div className="warn-box">Una credencial se pierde, se fotografía y se presta. Imprime solo lo que la operación necesita (Ley 1581 de 2012): el documento y la EPS son datos personales; el contacto de emergencia es de un tercero. Lo que apagues aquí no sale en ningún PDF aunque la persona lo haya dado.</div>
           <label className="check"><input type="checkbox" disabled={ro} checked={t.privacy.printDocument} onChange={(e) => patch((d) => { d.privacy.printDocument = e.target.checked; })} />Imprimir el documento de identidad en el anverso</label>
+          <label className="check" style={{ marginLeft: 24 }}><input type="checkbox" disabled={ro || !t.privacy.printDocument} checked={!!t.privacy.maskDocument} onChange={(e) => patch((d) => { d.privacy.maskDocument = e.target.checked; })} />Mostrar solo los 4 últimos dígitos (****1223)</label>
           <label className="check"><input type="checkbox" disabled={ro} checked={t.privacy.printEmergency} onChange={(e) => patch((d) => { d.privacy.printEmergency = e.target.checked; })} />Imprimir el contacto de emergencia (nombre y teléfono) en el reverso</label>
           <label className="check"><input type="checkbox" disabled={ro} checked={t.privacy.printEps} onChange={(e) => patch((d) => { d.privacy.printEps = e.target.checked; })} />Imprimir la EPS y el régimen en el reverso</label>
         </Section>
@@ -354,9 +367,14 @@ export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[]
           <Field label="Rol de muestra"><select value={previewRole} onChange={(e) => setPreviewRole(e.target.value)}>{roles.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</select></Field>
           <Field label="Vista"><select value={previewLayout} onChange={(e) => setPreviewLayout(e.target.value as 'duplex' | 'two-pages')}><option value="duplex">Anverso y reverso juntos</option><option value="two-pages">Una página por lado</option></select></Field>
         </div>
-        {!previewUrl ? <Spinner text="Generando vista previa…" />
-          : previewKind === 'png' ? <img alt="Vista previa de la credencial" src={previewUrl} style={{ width: '100%', border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} data-testid="badge-preview" />
-          : <iframe title="Vista previa de la credencial" src={`${previewUrl}#toolbar=0&view=FitH`} style={{ width: '100%', height: previewLayout === 'duplex' ? 420 : 640, border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} data-testid="badge-preview" />}
+        <div className="preview-wrap" aria-busy={previewState === 'loading'}>
+          {!previewUrl ? (
+            previewState === 'error' ? <div className="error-box">No se pudo generar la vista previa. Revisa los errores marcados en el formulario.</div>
+              : <div className="preview-skel" role="status" aria-label="Generando vista previa"><span className="spin" /></div>
+          ) : previewKind === 'png' ? <img alt="Vista previa de la credencial" src={previewUrl} style={{ width: '100%', border: '1px solid var(--line)', borderRadius: 8, background: '#fff', display: 'block' }} data-testid="badge-preview" />
+            : <iframe title="Vista previa de la credencial" src={`${previewUrl}#toolbar=0&view=FitH`} style={{ width: '100%', height: previewLayout === 'duplex' ? 420 : 640, border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} data-testid="badge-preview" />}
+          {previewUrl && previewState === 'loading' && <div className="preview-busy" aria-hidden><span className="spin" /></div>}
+        </div>
         <p className="muted small">La muestra se firma con una clave de prueba: su QR no vale en ninguna puerta. Datos de ejemplo; el nombre y los campos salen de cada credencial real.</p>
         {previewUrl && previewKind === 'pdf' && <a className="btn sm" href={previewUrl} target="_blank" rel="noopener">Abrir PDF de muestra</a>}
         {previewKind === 'png' && <span className="muted small">La muestra en "Una página por lado" solo enseña el anverso; elige "Anverso y reverso juntos" para ver ambos.</span>}

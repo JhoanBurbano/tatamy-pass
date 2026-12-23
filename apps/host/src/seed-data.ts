@@ -33,6 +33,19 @@ export function rng(seed: number): () => number {
   };
 }
 
+/** Delegación de cada club del seed (para que la demo sea creíble: un club de Pasto es de Nariño). */
+const CLUB_DELEGATION: Record<string, string> = {
+  'Academia Caucana de Taekwondo': 'Cauca',
+  'Academia Internacional de Taekwondo ITF': 'Cauca',
+  'Academia ITF Bogotá': 'Bogotá D.C. - Cundinamarca',
+  'Academia ITF Antioquia · Medellín': 'Antioquia',
+  'Academia ITF Nariño · Pasto': 'Nariño',
+  'Academia ITF Atlántico · Barranquilla': 'Atlántico',
+  'Academia ITF Valle · Cali': 'Valle del Cauca',
+  'Academia ITF Risaralda · Pereira': 'Risaralda'
+};
+
+/** Delegación de quien no viene por un club (staff, prensa, VIP…): se reparte por índice. */
 const DELEGATIONS = ['Cauca', 'Valle del Cauca', 'Nariño', 'Bogotá D.C. - Cundinamarca', 'Antioquia', 'Huila', 'Atlántico', 'Santander'];
 const EPS = ['EPS Sura', 'Sanitas', 'Nueva EPS', 'Compensar', 'Salud Total', 'Coosalud'];
 
@@ -46,14 +59,15 @@ export function fakePerson(i: number, rand: () => number, roleCode: string): Per
   const year = 2026 - age;
   const month = 1 + Math.floor(rand() * 12);
   const day = 1 + Math.floor(rand() * 28);
+  const club = roleCode === 'COMP' || roleCode === 'COACH' ? CLUBS[Math.floor(rand() * CLUBS.length)] : undefined;
   return {
     id: `p_seed_${String(i).padStart(5, '0')}`,
     firstName: first, lastName: last,
     birthDate: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-    club: roleCode === 'COMP' || roleCode === 'COACH' ? CLUBS[Math.floor(rand() * CLUBS.length)] : undefined,
+    club,
     documentNumber: String(10_000_000 + Math.floor(rand() * 89_999_999)),
     // derivados de `i` (no de rand) para no mover la secuencia determinista del seed
-    delegation: DELEGATIONS[i % DELEGATIONS.length],
+    delegation: club ? CLUB_DELEGATION[club] : DELEGATIONS[i % DELEGATIONS.length],
     emergencyContact: { name: `Acudiente de ${first}`, phone: `+57 31${i % 10} ${String(100 + (i % 900))} ${String(1000 + (i * 37) % 9000)}` },
     eps: { name: EPS[i % EPS.length], regime: i % 3 === 0 ? 'Régimen Subsidiado' : 'Régimen Contributivo' },
     source: 'seed'
@@ -84,7 +98,7 @@ export function seedCredentials(ctx: AppContext, n: number): { byRole: Record<st
       if (roleCode === 'COMP') {
         const nComp = Math.floor(rand() * 3);
         for (let k = 0; k < nComp && total < n; k++) {
-          const comp = ctx.persons.upsert({ ...fakePerson(100_000 + (i + 1) * 10 + k, rand, 'ACOMP'), club: person.club, companionOf: c.id, relationship: pick(rand, ['Madre', 'Padre', 'Hermano/a', 'Pareja', 'Amigo/a']) });
+          const comp = ctx.persons.upsert({ ...fakePerson(100_000 + (i + 1) * 10 + k, rand, 'ACOMP'), club: person.club, delegation: person.delegation, companionOf: c.id, relationship: pick(rand, ['Madre', 'Padre', 'Hermano/a', 'Pareja', 'Amigo/a']) });
           const cc = ctx.credentials.issue({ person: comp, roleCode: 'ACOMP', companionOf: c.id });
           ctx.credentials.setStatus(cc.id, 'DELIVERED');
           byRole.ACOMP = (byRole.ACOMP ?? 0) + 1;

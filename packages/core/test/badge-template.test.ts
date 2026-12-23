@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { maskDocument, missingLogos,
   accessText, artworkFrontAsset, badgeTextsFromConfig, defaultBadgeTemplate, displayCredentialId, eventDateLine, filterPersonForBadge, resolveBadgeFields, roleBandStyle, validateBadgeTemplate, type BadgeArtwork, type BadgeTemplate
 } from '../src/badge-template.js';
 import { createDefaultConfig, resolveZones } from '../src/default-config.js';
@@ -26,7 +26,7 @@ describe('defaultBadgeTemplate', () => {
     for (const id of [...t.front.footer.logos, ...t.back.sponsors.logos, ...t.back.footer.logos, t.header.skylineAsset!]) expect(t.assets[id]).toBeDefined();
     expect(t.size).toEqual({ widthMm: 100, heightMm: 150 });
     expect(t.back.infoBox.items).toHaveLength(5);
-    expect(t.privacy).toEqual({ printDocument: true, printEps: true, printEmergency: true });
+    expect(t.privacy).toEqual({ printDocument: true, maskDocument: true, printEps: false, printEmergency: false });
   });
 });
 
@@ -163,11 +163,28 @@ describe('textos desde la config', () => {
     expect(accessText(t, cred, config)).toBe('Área de competencia');
   });
 
+  it('missingLogos: logos de ejemplo o inexistentes', () => {
+    const t = defaultBadgeTemplate();
+    expect(missingLogos(t)).toEqual(['logo-itf', 'logo-federacion', 'logo-alcaldia', 'logo-secretaria', 'sponsor-1', 'sponsor-2', 'sponsor-3', 'sponsor-4']);
+    t.assets['logo-itf'] = { name: 'ITF', mime: 'image/png', dataBase64: 'iVBORw0KGgo=' };
+    t.back.sponsors.logos = ['nuevo'];
+    expect(missingLogos(t)).toEqual(['logo-federacion', 'logo-alcaldia', 'logo-secretaria', 'nuevo']);
+  });
+
   it('resolveBadgeFields y privacidad', () => {
     const t = defaultBadgeTemplate();
     const fields = resolveBadgeFields(t, cred, filterPersonForBadge(t, person), config);
-    expect(fields.map((f) => f.value)).toEqual(['Jhoan Pérez', '1061234567', 'Academia Gran Maestro', 'Bogotá D.C. - Cundinamarca']);
+    // por defecto el documento sale enmascarado (Ley 1581)
+    expect(fields.map((f) => f.value)).toEqual(['Jhoan Pérez', '****4567', 'Academia Gran Maestro', 'Bogotá D.C. - Cundinamarca']);
     expect(fields[3].labelColor).toBe(t.colors.accent);
+    t.privacy.maskDocument = false;
+    expect(resolveBadgeFields(t, cred, filterPersonForBadge(t, person), config)[1].value).toBe('1061234567');
+    // plantillas guardadas antes de `maskDocument`: documento completo, como se imprimía
+    delete t.privacy.maskDocument;
+    expect(validateBadgeTemplate(t)).toEqual([]);
+    expect(resolveBadgeFields(t, cred, filterPersonForBadge(t, person), config)[1].value).toBe('1061234567');
+    expect(maskDocument(' 12 ')).toBe('****');
+    expect(maskDocument(undefined)).toBe('');
     t.privacy.printDocument = false;
     const p2 = filterPersonForBadge(t, person)!;
     expect(p2.documentNumber).toBeUndefined();

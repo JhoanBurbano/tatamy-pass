@@ -4,7 +4,7 @@ import type { Session } from '../App.jsx';
 
 interface Live {
   at: string; date: string;
-  kpis: { entriesToday: number; accredited: number; ratePerMin: number; peakRatePerMin: number; peakAt: string | null; pendingTotal: number; pendingDevices: number; openAlerts: number; devicesOnline: number; devicesOffline: number };
+  kpis: { entriesToday: number; uniquePersonsToday?: number; accredited: number; ratePerMin: number; peakRatePerMin: number; peakAt: string | null; pendingTotal: number; pendingDevices: number; openAlerts: number; devicesOnline: number; devicesOffline: number };
   gates: Array<{ deviceId: string; name: string; zone: string; zoneName: string; ratePerMin: number; today: number; denied: number; lastScanAt: string | null; lastSeenAt: string | null; pending: number; status: 'ok' | 'warn' | 'off' | 'disabled'; statusText: string }>;
   insideByZone: Array<{ code: string; name: string; inside: number; tracksExit: boolean }>;
   recent: Array<{ id: string; at: string; credentialId: string | null; zone: string; direction: string; decision: string; reasonCode: string; deviceId: string }>;
@@ -30,7 +30,7 @@ export function Puertas({ session }: { session: Session }) {
       <ErrorBox text={error} />
       {k && (
         <div className="kpis">
-          <Kpi label="Ingresos hoy" value={num(k.entriesToday)} small={`de ${num(k.accredited)} acreditados`} />
+          <Kpi label="Personas que entraron hoy" value={num(k.uniquePersonsToday ?? k.entriesToday)} small={<>de <b>{num(k.accredited)}</b> acreditados · {num(k.entriesToday)} escaneos de entrada</>} />
           <Kpi label="Ritmo actual" value={`${k.ratePerMin} /min`} small={k.peakRatePerMin ? `pico ${k.peakRatePerMin} /min a las ${hhmm(k.peakAt)}` : 'sin pico todavía'} />
           <Kpi label="Pendientes de enviar" value={num(k.pendingTotal)} small={pendingText} tone={k.pendingTotal > 200 ? 'bad' : k.pendingTotal > 50 ? 'warn' : undefined} />
           <Kpi label="Alertas abiertas" value={num(k.openAlerts)} small={k.openAlerts ? <a href="#/alertas">ver alertas</a> : 'sin alertas activas'} tone={k.openAlerts ? 'bad' : undefined} />
@@ -40,19 +40,18 @@ export function Puertas({ session }: { session: Session }) {
         <Card className="flush" title="Puertas">
           <div className="tbl">
             {data && data.gates.length === 0 ? <Empty>No hay scanners enrolados. Enrola el primero desde Dispositivos.</Empty> : (
-              <table>
-                <thead><tr><th>Puerta</th><th>Zona</th><th className="r">Ritmo /min</th><th className="r">Hoy</th><th className="r">Rechazos</th><th>Último escaneo</th><th className="r">Pendientes</th><th>Estado</th></tr></thead>
+              <table className="fit gates">
+                <thead><tr><th>Puerta</th><th>Zona</th><th className="r nowrap">Ritmo /min</th><th className="r">Hoy</th><th className="r">Rechazos</th><th className="nowrap">Último escaneo</th><th>Estado</th></tr></thead>
                 <tbody>
                   {data?.gates.map((g) => (
                     <tr key={g.deviceId}>
                       <td><span className="door"><i className={g.status} />{g.name}</span></td>
-                      <td>{g.zoneName} <span className="muted small">({g.zone})</span></td>
+                      <td className="nowrap" title={`Zona ${g.zone}`}>{g.zoneName}</td>
                       <td className="r">{g.ratePerMin}</td>
                       <td className="r">{num(g.today)}</td>
                       <td className="r">{num(g.denied)}</td>
-                      <td>{g.lastScanAt ? `${hhmm(g.lastScanAt)} · ${ago(g.lastScanAt)}` : 'sin escaneos'}</td>
-                      <td className="r">{g.pending}</td>
-                      <td><Tag tone={g.status === 'ok' ? 'ok' : g.status === 'warn' ? 'warn' : g.status === 'disabled' ? 'bad' : 'off'}>{g.statusText}</Tag></td>
+                      <td className="nowrap" title={g.lastScanAt ? hhmm(g.lastScanAt) : undefined}>{g.lastScanAt ? ago(g.lastScanAt) : 'sin escaneos'}</td>
+                      <td className="status"><Tag tone={g.status === 'ok' ? 'ok' : g.status === 'warn' ? 'warn' : g.status === 'disabled' ? 'bad' : 'off'}>{g.statusText}</Tag></td>
                     </tr>
                   ))}
                 </tbody>
