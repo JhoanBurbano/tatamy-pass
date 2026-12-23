@@ -305,6 +305,19 @@ Contacto de emergencia y EPS (sección opcional del formulario; obligatoria si `
 | Búsqueda sin resultados | No encontré a nadie con "{busqueda}". Prueba con el apellido o el ID corto. |
 | Scanner, lista de pendientes | Nada pendiente. Todo enviado. |
 
+### 6.5 Panel: indicadores y diseñador (pulido de portfolio, dic. 2026)
+
+| Dónde | Texto | Nota |
+|---|---|---|
+| Puertas en vivo, KPI | **Personas que entraron hoy** · de {acreditados} acreditados · {n} escaneos de entrada | Antes "Ingresos hoy de {n} acreditados": mezclaba escaneos con personas. |
+| Dispositivos, estado | {n} por enviar | Debajo de la etiqueta de estado; la columna Pendientes se quitó. |
+| Dispositivos, menú de fila | Acciones de {puerta} → Activar / Desactivar | Menú "⋯" para que la tabla no se corte a 1440 px. |
+| Diseñador, aviso | Faltan {n} logos ({nombres}). Los de ejemplo no se imprimen: sube los definitivos antes de crear lotes. | También como etiqueta "Faltan {n} logos" / "Falta 1 logo". |
+| Diseñador, miniatura | ejemplo | Tooltip: "Logo de ejemplo: no se imprime hasta que subas el definitivo". |
+| Diseñador, privacidad | Mostrar solo los 4 últimos dígitos (****1223) | Debajo de "Imprimir el documento de identidad". |
+| Diseñador, vista previa con error | No se pudo generar la vista previa. Revisa los errores marcados en el formulario. | |
+| Scanner, modo demo (solo `npm run demo`) | Válido · Anti-passback · Revocado · Alterado | Barra de la demo; no existe en el build del evento. |
+
 ## 7. Microcopy de botones
 
 Verbo en infinitivo o imperativo corto. Máximo 3 palabras. Sin "Aceptar/Cancelar" genérico cuando se puede decir la acción.

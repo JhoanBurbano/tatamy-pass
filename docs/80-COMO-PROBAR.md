@@ -17,6 +17,7 @@ npm test               # Vitest: core (unitarios, con cobertura) + host (integra
 npm run build          # core → host → host-admin (panel, Vite) → print → registration (Next) → scanner (Vite)
 npm run simulate       # simulación de carga: 2.000 credenciales, 8 puertas, corte de red
 npm run print:sample   # genera apps/print/out/sample-credentials.pdf (12 credenciales)
+npm run demo           # todo junto con datos inventados en .demo/ (host :8788, scanner :5180), ver DEMO.md
 ```
 
 Salida esperada:
@@ -84,7 +85,7 @@ Entra con un usuario del seed. Cada rol ve solo sus páginas (el host aplica el 
 
 Qué probar por página (todo con mensajes en español, confirmaciones en lo destructivo y estados vacíos; se usa bien en una tablet de 10"):
 
-1. **Puertas en vivo** (`GET /live`, refresco cada 5 s): ingresos de hoy, ritmo/min y pico, pendientes por enviar, alertas abiertas; tabla por puerta (zona, ritmo, hoy, rechazos, último escaneo, pendientes, estado conectado / sin reportar / sin conexión / desactivado); "Dentro ahora" por zona con control de salida; últimos escaneos. Sube escaneos con un scanner (§3) y mira cómo cambia.
+1. **Puertas en vivo** (`GET /live`, refresco cada 5 s): personas que entraron hoy (y escaneos de entrada como dato secundario), ritmo/min y pico, pendientes por enviar, alertas abiertas; tabla por puerta (zona, ritmo, hoy, rechazos, último escaneo, estado conectado / sin reportar / sin conexión / desactivado); "Dentro ahora" por zona con control de salida; últimos escaneos. Sube escaneos con un scanner (§3) y mira cómo cambia.
 2. **Credenciales**: busca por nombre, ID corto, club o documento (el documento se busca por HMAC: nunca se descifra para buscar). Toca una fila: ficha con foto o iniciales, estado, versión, zonas, acompañantes, anulaciones e historial de escaneos. Acciones: **Anular** (motivo obligatorio), **Re-emitir** (versión nueva; la anterior queda anulada), **Marcar entregada**, **Ver QR / token** (QR en pantalla + token copiable; queda en la auditoría), **Ver / imprimir PDF** y **Descargar PDF** (`GET /credentials/:id/pdf`).
 3. **Inscripciones**: lo que la nube trajo y aún está "Emitida" (`GET /registrations/pending`) con botón **Crear lote**; y **Emitir en sitio** (`POST /credentials/issue`): prueba un competidor con fecha de 2014 sin acudiente (bloquea y explica), un documento repetido (409 con el ID existente), un rol lleno (sube/baja el cupo en Evento y roles) y un acompañante ligado a un participante por ID corto.
 4. **Impresión**: crea un lote por rol/club/estado (el panel adelanta cuántas entrarían), **Vista previa** del lote, **Descargar PDF** (usa `apps/print`), **Marcar como impreso** y luego **Marcar entregado**. "Imprimir una sola credencial" abre la ficha por ID corto.

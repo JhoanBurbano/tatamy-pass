@@ -7,6 +7,10 @@
 ## [Sin publicar]
 
 ### Añadido
+- **Modo demo** (`npm run demo`, [DEMO](./DEMO.md)): host, panel y scanner con un evento, 2.000 credenciales, 9 puertas y el tráfico de una mañana inventados, en `.demo/` (se borra en cada arranque, clave de firma efímera). El scanner en modo `demo` (`VITE_DEMO=1`) se enrola solo, no abre cámara ni radio y dispara válido, anti-passback, revocado y alterado con las teclas 1–4. No añade rutas al host y en el build del evento queda inactivo.
+- [EVENTOS](./EVENTOS.md): catálogo de eventos clave del producto y de dónde salen (`scan_events` y auditoría encadenada); sin telemetría de terceros.
+- Panel › Puertas en vivo: KPI **Personas que entraron hoy** (credenciales distintas) con los escaneos de entrada como dato secundario; `GET /live` devuelve `kpis.uniquePersonsToday`.
+
 - **Carga de la nómina desde archivos** (`npm run import:roster -w apps/host`, `docs/80` §5.2): Excel de llaves + carpetas de fotos → personas y credenciales en el host, sin pasar por la nube. Une por documento a quien es competidor y coach o juez (una credencial por rol, todas con la unión de zonas), avisa de nombres iguales con documento distinto, es idempotente y deja un reporte. Lógica pura en `apps/host/src/roster.ts`.
 - **Fotos guardadas en el host** (`apps/host/src/photos.ts`, `GET /photos/:name` sin sesión con nombre aleatorio de 128 bits, `TP_PHOTOS_DIR`): el scanner las cachea (resuelve la ruta contra la dirección del host) y la purga las borra.
 - **La credencial impresa lleva la foto** (recorte tipo *cover*); el PDF de una credencial (`GET /credentials/:id/pdf`) usa ahora la plantilla vigente, la privacidad y la foto.
@@ -22,6 +26,13 @@
 - Panel › Impresión › pestaña **Diseño de la credencial**: editor por secciones (colores, textos de cabecera, campos del anverso con orden y visibilidad, banda del rol, logos con subida de archivos, reverso línea a línea, privacidad) con vista previa en vivo (debounce 600 ms), restablecer, exportar e importar `.json`.
 - Persona: campos opcionales `delegation`, `emergencyContact {name, phone}` (teléfono cifrado en reposo) y `eps {name, regime}` en core, host (migración 005, repos, PII, replicación, purga, seed), nube (migración 003 en SQLite y Postgres, formulario con sección "Contacto de emergencia y EPS", `registration.requireEmergencyContact` en la config, export → host) e importación SportData (columnas opcionales). `credentialDisplay.prefix` imprime el número como `CNITF2026-00428-C` conservando el dígito verificador.
 - Prueba e2e TC-110 (editor de diseño: color → vista previa, subir PNG, exportar JSON, guardar, solo lectura) con capturas en `design/screenshots/badge-*.png`.
+
+### Cambiado
+- Scanner, pantalla de resultado: título y acción arriba, la persona en el centro con la foto (o iniciales) al ~40 % del alto, botones abajo; sin credencial (QR ilegible) un icono grande ocupa el centro. Fondos verde, rojo y ámbar más oscuros para contraste AA con texto blanco. El chip del dispositivo muestra solo el nombre de la puerta en una línea (la zona y el modo siguen en la barra azul y en el lector de pantalla).
+- Panel: iconos SVG de trazo uniforme en la barra lateral (adiós a glifos y emoji mezclados); tablas de Puertas y Dispositivos con anchos mínimos, "hace N min" en una línea, sin columna Pendientes (va en el estado) y acciones de cada scanner en un menú "⋯"; la franja lima del acceso va al borde superior de la tarjeta; carga con spinner; vista previa del diseñador con esqueleto, capa "actualizando" y caché de la última vista.
+- **Privacidad de la credencial por defecto** (`defaultBadgeTemplate`): documento enmascarado (`privacy.maskDocument`, `****1223`), EPS y contacto de emergencia apagados. Las plantillas guardadas siguen igual (sin `maskDocument` = documento completo).
+- Los logos de ejemplo de la plantilla (`BadgeAsset.placeholder`) no se imprimen; el diseñador avisa "Faltan N logos" (`missingLogos` en core).
+- Seed: la delegación sale del club (un club de Pasto es de Nariño); los acompañantes heredan la del competidor.
 
 ### Docs
 - `docs/33-DISENO-CREDENCIAL.md` (nuevo), ADR-0009, `docs/32` (opciones de inscripción y campos de persona impresos), `docs/60` (administrador y operador de impresión), `docs/70` (mensajes del editor y del formulario), `docs/80` §5.1.
