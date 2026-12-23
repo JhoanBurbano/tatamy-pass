@@ -464,7 +464,7 @@ sequenceDiagram
   H-->>D: deviceId, token de dispositivo (larga duración, atado al deviceId), claves públicas, cursor
   D->>D: Guarda en IndexedDB, pide PIN de 6 dígitos al operador
   D->>H: GET /sync/snapshot?scope=scanner
-  Note over D: Listo. La sesión del operador caduca a las 12 h; el enrolamiento no.
+  Note over D: Listo. La sesión del operador caduca a las 12 h, el enrolamiento no.
 ```
 
 - El QR de enrolamiento contiene: URL con token + huella SHA-256 del certificado raíz (para verificar que se instaló el correcto).

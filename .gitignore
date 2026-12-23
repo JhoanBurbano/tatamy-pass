@@ -25,3 +25,6 @@ docs-site/.cache/
 # locales de Claude Code y capturas de verificación
 .claude/settings.local.json
 design/screenshots/
+
+# modo demo (npm run demo): datos inventados, se borran en cada arranque
+.demo/

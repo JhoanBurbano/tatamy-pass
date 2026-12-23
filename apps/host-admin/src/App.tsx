@@ -13,6 +13,7 @@ import { Usuarios } from './pages/Usuarios.jsx';
 import { Inscripciones } from './pages/Inscripciones.jsx';
 import { Nube } from './pages/Nube.jsx';
 import { Radio } from './pages/Radio.jsx';
+import { Icon, type IconName } from './icons.jsx';
 
 export type Role = 'ADMIN' | 'COORDINATOR' | 'PRINTER' | 'REGISTRAR' | 'CONTROL' | 'SUPERVISOR' | 'AUDITOR';
 export interface Session { token: string; user: { id: string; username: string; role: Role }; mode: 'primary' | 'standby' }
@@ -22,19 +23,19 @@ export interface Session { token: string; user: { id: string; username: string; 
  * print impresión + inscripciones pendientes + credenciales; super puertas, credenciales,
  * dispositivos y alertas; audit solo lectura. El host aplica lo mismo en cada endpoint.
  */
-export const PAGES: Array<{ id: string; label: string; ico: string; roles: Role[]; render: (s: Session) => ReactNode }> = [
-  { id: 'puertas', label: 'Puertas en vivo', ico: '▣', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Puertas session={s} /> },
-  { id: 'credenciales', label: 'Credenciales', ico: '☷', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Credenciales session={s} /> },
-  { id: 'inscripciones', label: 'Inscripciones', ico: '✎', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Inscripciones session={s} /> },
-  { id: 'impresion', label: 'Impresión', ico: '⎙', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'AUDITOR'], render: (s) => <Impresion session={s} /> },
-  { id: 'dispositivos', label: 'Dispositivos', ico: '▭', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Dispositivos session={s} /> },
-  { id: 'alertas', label: 'Alertas', ico: '⚠', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Alertas session={s} /> },
-  { id: 'radio', label: 'Radio', ico: '📻', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR'], render: (s) => <Radio session={s} /> },
-  { id: 'evento', label: 'Evento y roles', ico: '⚙', roles: ['ADMIN', 'COORDINATOR'], render: (s) => <Evento session={s} /> },
-  { id: 'nube', label: 'Nube', ico: '☁', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'AUDITOR'], render: (s) => <Nube session={s} /> },
-  { id: 'auditoria', label: 'Auditoría', ico: '≡', roles: ['ADMIN', 'COORDINATOR', 'AUDITOR'], render: (s) => <Auditoria session={s} /> },
-  { id: 'sistema', label: 'Sistema', ico: '♥', roles: ['ADMIN', 'COORDINATOR', 'AUDITOR'], render: (s) => <Sistema session={s} /> },
-  { id: 'usuarios', label: 'Usuarios', ico: '☺', roles: ['ADMIN'], render: (s) => <Usuarios session={s} /> }
+export const PAGES: Array<{ id: string; label: string; ico: IconName; roles: Role[]; render: (s: Session) => ReactNode }> = [
+  { id: 'puertas', label: 'Puertas en vivo', ico: 'gate', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Puertas session={s} /> },
+  { id: 'credenciales', label: 'Credenciales', ico: 'badge', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Credenciales session={s} /> },
+  { id: 'inscripciones', label: 'Inscripciones', ico: 'form', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Inscripciones session={s} /> },
+  { id: 'impresion', label: 'Impresión', ico: 'printer', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'AUDITOR'], render: (s) => <Impresion session={s} /> },
+  { id: 'dispositivos', label: 'Dispositivos', ico: 'phone', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Dispositivos session={s} /> },
+  { id: 'alertas', label: 'Alertas', ico: 'alert', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR', 'AUDITOR'], render: (s) => <Alertas session={s} /> },
+  { id: 'radio', label: 'Radio', ico: 'radio', roles: ['ADMIN', 'COORDINATOR', 'SUPERVISOR'], render: (s) => <Radio session={s} /> },
+  { id: 'evento', label: 'Evento y roles', ico: 'settings', roles: ['ADMIN', 'COORDINATOR'], render: (s) => <Evento session={s} /> },
+  { id: 'nube', label: 'Nube', ico: 'cloud', roles: ['ADMIN', 'COORDINATOR', 'PRINTER', 'AUDITOR'], render: (s) => <Nube session={s} /> },
+  { id: 'auditoria', label: 'Auditoría', ico: 'list', roles: ['ADMIN', 'COORDINATOR', 'AUDITOR'], render: (s) => <Auditoria session={s} /> },
+  { id: 'sistema', label: 'Sistema', ico: 'pulse', roles: ['ADMIN', 'COORDINATOR', 'AUDITOR'], render: (s) => <Sistema session={s} /> },
+  { id: 'usuarios', label: 'Usuarios', ico: 'users', roles: ['ADMIN'], render: (s) => <Usuarios session={s} /> }
 ];
 
 export const isReadOnly = (role: Role) => role === 'AUDITOR';
@@ -120,7 +121,7 @@ function Shell({ session, onLogout }: { session: Session; onLogout: () => void }
         <div className="brand"><span className="mark" />Tatami Pass</div>
         {pages.map((p) => (
           <a key={p.id} href={`#/${p.id}`} className={p.id === current.id ? 'on' : ''} aria-current={p.id === current.id ? 'page' : undefined}>
-            <span className="ico" aria-hidden>{p.ico}</span>{p.label}
+            <span className="ico" aria-hidden><Icon name={p.ico} /></span>{p.label}
           </a>
         ))}
         <div className="st">

@@ -5,6 +5,7 @@
 import { ageOn, categoryForAge, COMPANION_ROLE, isIsoDate, validateCompanions, type Person } from '@tatami/core';
 import { publicCredential, type CredentialRow, type CredentialSearch } from '../repos.js';
 import type { UserRole } from '../auth.js';
+import { credentialsPdf } from '../printing.js';
 import { CRED_READERS, type RouteModule } from './shared.js';
 
 export interface IssueBody {
@@ -95,12 +96,11 @@ export const registerCredentialRoutes: RouteModule = (app, ctx, g) => {
     return { credential: publicCredential(ctx.credentials.byId(c.id)!) };
   });
 
-  /** PDF de una sola credencial (100 × 150 mm) generado con `apps/print`. */
+  /** PDF de una sola credencial con la plantilla vigente, la foto y los datos que la privacidad permite (`apps/print`). */
   app.get<{ Params: { id: string } }>('/credentials/:id/pdf', { preHandler: g.requireUser(['ADMIN', 'COORDINATOR', 'PRINTER']) }, async (req, reply) => {
     const c = ctx.credentials.byId(req.params.id);
     if (!c) return reply.code(404).send({ error: 'Credencial no encontrada.' });
-    const { buildCredentialsPdf } = await import('@tatami/print/dist/pdf.js');
-    const pdf = await buildCredentialsPdf([c], ctx.config);
+    const pdf = await credentialsPdf(ctx, [c]);
     g.audit(req.user!.username, 'CREDENTIAL_PDF', { credentialId: c.id });
     return reply.type('application/pdf').header('content-disposition', `inline; filename="${c.id}.pdf"`).send(Buffer.from(pdf));
   });

@@ -17,6 +17,7 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "simulate": "tsx scripts/simulate.ts",
+    "demo": "tsx scripts/demo/run.mts",
     "seed": "npm run seed -w apps/host",
     "dev:host": "npm run dev -w apps/host",
     "dev:scanner": "npm run dev -w apps/scanner",

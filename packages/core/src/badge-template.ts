@@ -47,6 +47,41 @@ export interface BadgeAsset {
   /** `image/png`, `image/jpeg` o `image/svg+xml`. */
   mime: 'image/png' | 'image/jpeg' | 'image/svg+xml';
   dataBase64: string;
+  /**
+   * Logo de ejemplo que trae la plantilla del piloto. No se imprime: el diseñador
+   * avisa "faltan N logos" hasta que se suba el definitivo (que no lleva esta marca).
+   */
+  placeholder?: boolean;
+}
+
+/** Rectángulo en mm desde la esquina superior izquierda de la tarjeta (sin sangrado). */
+export interface BadgeRect { x: number; y: number; w: number; h: number }
+
+/**
+ * Modo arte: el diseño fijo (cabecera, recuadros, banda, pie) es una imagen por lado
+ * hecha por el diseñador, y el renderer solo escribe encima los datos de cada persona
+ * en las cajas indicadas. Si existe, reemplaza el dibujo vectorial de `header`,
+ * `background`, `front` y `back` (ADR-0009, docs/33 §Modo arte).
+ */
+export interface BadgeArtwork {
+  /** Cuánto se sale la imagen de la tarjeta por cada lado, en mm (su propio sangrado). */
+  bleedMm: number;
+  /** Fondo del anverso por código de rol (`*` = resto): asset id. */
+  front: Record<string, string>;
+  /** Fondo del reverso: asset id. */
+  back: string;
+  photo: BadgeRect & { radiusMm: number };
+  /** Caja del valor de cada campo del anverso, por `key` de `front.fields`. */
+  fields: Record<string, BadgeRect>;
+  /** Color de los valores (hex). */
+  valueColor: string;
+  /** Roles cuyo fondo trae la banda vacía: el renderer escribe el texto e icono. Los roles sin entrada usan la banda del arte tal cual; `*` = el resto, con el nombre del rol. */
+  roleBand: { text: BadgeRect; icon: BadgeRect; divider: BadgeRect | null; labels: Record<string, string> };
+  accreditation: BadgeRect;
+  /** Caja cuadrada del QR. */
+  qr: BadgeRect;
+  /** Recuadro del código de barras del reverso; `null` = sin código. */
+  barcode: BadgeRect | null;
 }
 
 export interface BadgeTemplate {
@@ -130,9 +165,14 @@ export interface BadgeTemplate {
   assets: Record<string, BadgeAsset>;
   /**
    * Qué datos personales se imprimen (Ley 1581): aunque la persona los haya dado, el
-   * administrador decide si van en el plástico. Por defecto todo en `true` para el piloto.
+   * administrador decide si van en el plástico. Por defecto solo el documento, enmascarado
+   * (`****1223`); EPS y contacto de emergencia se activan si la operación los necesita.
+   * `maskDocument` es opcional para que las plantillas guardadas antes sigan valiendo
+   * (ausente = documento completo, como se imprimía).
    */
-  privacy: { printDocument: boolean; printEps: boolean; printEmergency: boolean };
+  privacy: { printDocument: boolean; printEps: boolean; printEmergency: boolean; maskDocument?: boolean };
+  /** Opcional: fondo de arte por lado con los datos encima (ver `BadgeArtwork`). */
+  artwork?: BadgeArtwork;
 }
 
 /** Lo que el renderer necesita de una persona (el host lo arma desde `persons` según `privacy`). */
@@ -150,7 +190,7 @@ const svg = (s: string) => (typeof btoa === 'function' ? btoa(unescape(encodeURI
 function logoPlaceholder(lines: string[], color = '#0F2A6B'): BadgeAsset {
   const fs = (l: string, base: number) => Math.min(base, Math.floor(330 / Math.max(l.length, 1)));
   const text = lines.map((l, i) => `<text x="100" y="${lines.length === 1 ? 46 : 32 + i * 24}" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-weight="700" font-size="${fs(l, lines.length === 1 ? 26 : 18)}" fill="${color}">${l}</text>`).join('');
-  return { name: lines.join(' '), mime: 'image/svg+xml', dataBase64: svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80"><rect x="1" y="1" width="198" height="78" rx="8" fill="none" stroke="${color}" stroke-opacity="0.35" stroke-dasharray="4 3"/>${text}</svg>`) };
+  return { name: lines.join(' '), placeholder: true, mime: 'image/svg+xml', dataBase64: svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 80"><rect x="1" y="1" width="198" height="78" rx="8" fill="none" stroke="${color}" stroke-opacity="0.35" stroke-dasharray="4 3"/>${text}</svg>`) };
 }
 
 /** Silueta sencilla de una torre con cúpula (recuerda la torre de la catedral de Popayán). Placeholder. */
@@ -215,7 +255,7 @@ export function defaultBadgeTemplate(): BadgeTemplate {
       'sponsor-3': logoPlaceholder(['Patrocinador 3'], '#101828'),
       'sponsor-4': logoPlaceholder(['Patrocinador 4'], '#101828')
     },
-    privacy: { printDocument: true, printEps: true, printEmergency: true }
+    privacy: { printDocument: true, maskDocument: true, printEps: false, printEmergency: false }
   };
 }
 
@@ -315,8 +355,51 @@ export function validateBadgeTemplate(input: unknown): TemplateError[] {
     else if (a.dataBase64.length * 0.75 > MAX_ASSET_BYTES) err(`assets.${id}.dataBase64`, 'El archivo pesa más de 1 MB. Reduce la imagen antes de subirla.');
   }
   if (!isObj(t.privacy)) err('privacy', 'Falta la sección de privacidad.');
-  else for (const k of ['printDocument', 'printEps', 'printEmergency'] as const) if (typeof t.privacy[k] !== 'boolean') err(`privacy.${k}`, 'Indica sí o no.');
+  else {
+    for (const k of ['printDocument', 'printEps', 'printEmergency'] as const) if (typeof t.privacy[k] !== 'boolean') err(`privacy.${k}`, 'Indica sí o no.');
+    if (t.privacy.maskDocument !== undefined && typeof t.privacy.maskDocument !== 'boolean') err('privacy.maskDocument', 'Indica sí o no.');
+  }
+  if (t.artwork !== undefined) validateArtwork(t.artwork, t, err);
   return errors;
+}
+
+function isRect(v: unknown, size: BadgeTemplate['size'] | undefined): v is BadgeRect {
+  if (!isObj(v)) return false;
+  const { x, y, w, h } = v as Record<string, unknown>;
+  if (![x, y, w, h].every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
+  const W = size?.widthMm ?? 210, H = size?.heightMm ?? 297;
+  return (w as number) > 0 && (h as number) > 0 && (x as number) >= 0 && (y as number) >= 0 && (x as number) + (w as number) <= W + 0.01 && (y as number) + (h as number) <= H + 0.01;
+}
+
+function validateArtwork(a: unknown, t: Partial<BadgeTemplate>, err: (path: string, message: string) => void) {
+  if (!isObj(a)) { err('artwork', 'El arte debe ser un objeto o no estar.'); return; }
+  const art = a as Partial<BadgeArtwork>;
+  const asset = (id: unknown) => typeof id === 'string' && !!t.assets?.[id];
+  const rect = (path: string, v: unknown) => { if (!isRect(v, t.size)) err(`artwork.${path}`, 'La caja necesita x, y, ancho y alto en mm, y debe quedar dentro de la tarjeta.'); };
+  if (typeof art.bleedMm !== 'number' || art.bleedMm < 0 || art.bleedMm > 10) err('artwork.bleedMm', 'El sangrado del arte va de 0 a 10 mm.');
+  if (!isObj(art.front) || !Object.keys(art.front).length) err('artwork.front', 'Falta el fondo del anverso (al menos uno con la clave *).');
+  else for (const [role, id] of Object.entries(art.front)) if (!asset(id)) err(`artwork.front.${role}`, `El fondo del anverso "${String(id)}" no existe. Súbelo o quítalo.`);
+  if (!asset(art.back)) err('artwork.back', 'El fondo del reverso no existe. Súbelo.');
+  rect('photo', art.photo);
+  if (!isObj(art.fields)) err('artwork.fields', 'Faltan las cajas de los campos.');
+  else for (const [k, r] of Object.entries(art.fields)) rect(`fields.${k}`, r);
+  if (!HEX.test(String(art.valueColor ?? ''))) err('artwork.valueColor', 'El color de los valores debe ser hexadecimal de 6 dígitos, como #0F2A6B.');
+  if (!isObj(art.roleBand)) err('artwork.roleBand', 'Falta la banda del rol.');
+  else {
+    rect('roleBand.text', art.roleBand.text);
+    rect('roleBand.icon', art.roleBand.icon);
+    if (art.roleBand.divider !== null) rect('roleBand.divider', art.roleBand.divider);
+    if (!isObj(art.roleBand.labels)) err('artwork.roleBand.labels', 'Los textos de la banda por rol deben ser un objeto.');
+  }
+  rect('accreditation', art.accreditation);
+  rect('qr', art.qr);
+  if (isRect(art.qr, t.size) && Math.min(art.qr.w, art.qr.h) < 18) err('artwork.qr', 'El QR mide al menos 18 mm; por debajo los scanners fallan.');
+  if (art.barcode !== null) rect('barcode', art.barcode);
+}
+
+/** Fondo del anverso para un rol en modo arte: el del rol, o el de `*`. */
+export function artworkFrontAsset(art: BadgeArtwork, roleCode: string): string | undefined {
+  return art.front[roleCode] ?? art.front['*'];
 }
 
 // ---------- textos a partir de la config ----------
@@ -378,7 +461,7 @@ export function resolveBadgeFields(template: BadgeTemplate, cred: Credential, pe
     let value = '';
     switch (f.source) {
       case 'person.name': value = cred.displayName; break;
-      case 'person.document': value = template.privacy.printDocument ? person?.documentNumber ?? '' : ''; break;
+      case 'person.document': value = template.privacy.printDocument ? (template.privacy.maskDocument ? maskDocument(person?.documentNumber) : person?.documentNumber ?? '') : ''; break;
       case 'person.club': value = cred.club ?? ''; break;
       case 'person.delegation': value = person?.delegation ?? ''; break;
       case 'credential.category': value = config.ageCategories.find((c) => c.code === cred.categoryCode)?.name ?? cred.categoryCode ?? ''; break;
@@ -388,6 +471,19 @@ export function resolveBadgeFields(template: BadgeTemplate, cred: Credential, pe
     out.push({ key: f.key, label: f.label, value, labelColor: color(f.labelColor) });
   }
   return out;
+}
+
+/** Documento enmascarado para el plástico: solo los 4 últimos dígitos (`****1223`). */
+export function maskDocument(doc: string | undefined): string {
+  if (!doc) return '';
+  const clean = doc.replace(/\s+/g, '');
+  return clean.length <= 4 ? '****' : `****${clean.slice(-4)}`;
+}
+
+/** Ids de logos usados en la plantilla (pie y patrocinadores) que aún son de ejemplo o no existen. */
+export function missingLogos(template: BadgeTemplate): string[] {
+  const used = [...template.front.footer.logos, ...template.back.sponsors.logos, ...template.back.footer.logos];
+  return [...new Set(used)].filter((id) => !template.assets[id] || template.assets[id].placeholder);
 }
 
 /** Color e icono de la banda del rol. */
@@ -403,7 +499,7 @@ export function filterPersonForBadge(template: BadgeTemplate, person: Person | u
   if (!person) return undefined;
   const p = template.privacy;
   return {
-    documentNumber: p.printDocument ? person.documentNumber : undefined,
+    documentNumber: p.printDocument ? (p.maskDocument ? maskDocument(person.documentNumber) : person.documentNumber) : undefined,
     delegation: person.delegation,
     emergencyContact: p.printEmergency ? person.emergencyContact : undefined,
     eps: p.printEps ? person.eps : undefined

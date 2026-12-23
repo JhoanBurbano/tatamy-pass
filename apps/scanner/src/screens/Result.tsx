@@ -45,31 +45,35 @@ export function Result({ outcome, device, config, operator, direction, onNext, o
   return (
     <div className={`result ${result.decision}`} role="alert" data-testid="result" data-decision={result.decision} data-reason={result.reasonCode}>
       <span className="timing" data-testid="result-timing">{Math.round(outcome.elapsedMs)} ms</span>
-      <div className="icon" aria-hidden>{ICON[result.decision]}</div>
-      <h1 className="r-title" data-testid="result-title">{result.messageTitle}</h1>
+      <header className="r-head">
+        <div className="icon" aria-hidden>{ICON[result.decision]}</div>
+        <h1 className="r-title" data-testid="result-title">{result.messageTitle}</h1>
+      </header>
       <p className="r-body" data-testid="result-body">{result.messageBody}</p>
-      {result.nextAction && <p className="r-next">{result.nextAction}</p>}
 
       {credential ? (
         <div className="person" data-testid="result-person">
-          <div className="photo" data-testid="result-photo" data-has-photo={credential.photoUrl ? 'yes' : 'no'}>
+          <div className="photo" data-testid="result-photo" data-has-photo={credential.photoUrl ? 'yes' : 'no'} style={{ ['--role' as string]: role?.color ?? '#475569' }}>
             <Photo url={credential.photoUrl} name={credential.displayName} />
           </div>
-          <div className="grow">
+          <div className="who">
             <div className="name" data-testid="result-name">{credential.displayName}</div>
             <div className="meta">
               <span className="role-chip" data-testid="result-role" style={{ background: role?.color ?? '#475569' }}>{role?.name ?? credential.roleCode}</span>
-              {credential.club ? <span className="club" data-testid="result-club"> {credential.club}</span> : null}
+              {credential.club ? <span className="club" data-testid="result-club">{credential.club}</span> : null}
             </div>
             <div className="meta" data-testid="result-zone-time">{direction === 'OUT' ? 'Salida' : 'Entrada'} · {zoneName} · {time}</div>
             <div className="id">{credential.id} · v{credential.version}</div>
           </div>
         </div>
       ) : (
-        <div className="person" data-testid="result-person-none" style={{ marginTop: 'auto' }}>
+        <div className="person none" data-testid="result-person-none">
+          <div className="big-icon" aria-hidden>{ICON[result.decision]}</div>
           <div className="meta">{zoneName} · {time}{targetId ? ` · ${targetId}` : ''}</div>
         </div>
       )}
+
+      {result.nextAction && <p className="r-next">{result.nextAction}</p>}
 
       <div className="actions">
         {canOverride && targetId && step === 'none' && (

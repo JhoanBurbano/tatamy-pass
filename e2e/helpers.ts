@@ -339,8 +339,10 @@ export async function endShift(page: Page): Promise<string> {
 }
 
 export function tamperSignature(token: string): string {
-  const last = token[token.length - 1];
-  return token.slice(0, -1) + (last === 'A' ? 'B' : 'A');
+  // No se toca el último carácter: en base64url sus bits bajos son relleno y el decodificador los
+  // ignora, así que 'A'↔'B' ahí puede dejar la firma intacta. Se cambia uno interior de la firma.
+  const i = token.length - 10;
+  return token.slice(0, i) + (token[i] === 'A' ? 'B' : 'A') + token.slice(i + 1);
 }
 
 /**

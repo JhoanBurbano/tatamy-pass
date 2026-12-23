@@ -184,6 +184,18 @@ describe('puertas en vivo y cierre del día', () => {
     expect(other.totals.scans).toBe(0);
   });
 
+  it('personas únicas frente a escaneos: un reingreso suma escaneo pero no persona', async () => {
+    const before = (await app.inject({ method: 'GET', url: '/live', headers: auth('coord') })).json();
+    expect(before.kpis.uniquePersonsToday).toBe(3);
+    const creds = app.ctx.credentials.all();
+    // creds[0] salió (seq 3) y vuelve a entrar: 4 escaneos de entrada, 3 personas
+    const r = await app.inject({ method: 'POST', url: '/sync/events', headers: devAuth(), payload: { events: [ev(7, creds[0].id)] } });
+    expect(r.statusCode).toBe(200);
+    const after = (await app.inject({ method: 'GET', url: '/live', headers: auth('coord') })).json();
+    expect(after.kpis.entriesToday).toBe(before.kpis.entriesToday + 1);
+    expect(after.kpis.uniquePersonsToday).toBe(3);
+  });
+
   it('helpers de zona horaria', () => {
     expect(localDate('2026-11-21T03:30:00.000Z', -300)).toBe('2026-11-20');
     expect(dayRange('2026-11-20', -300)).toEqual({ from: '2026-11-20T05:00:00.000Z', to: '2026-11-21T05:00:00.000Z' });

@@ -49,7 +49,12 @@ export function purgePii(ctx: AppContext, opts: PurgeOptions = {}): PurgeResult 
     base.message = `Todavía no: los datos personales se borran a partir del ${eligibleFrom.slice(0, 10)} (${retentionDays} días después del evento).`;
     return base;
   }
-  if (pending === 0) { base.message = 'No queda nada por purgar.'; return base; }
+  if (pending === 0) {
+    // Si una purga anterior se cortó después de la base y antes del disco, las fotos siguen ahí.
+    if (!opts.dryRun) ctx.photos.purgeAll();
+    base.message = 'No queda nada por purgar.';
+    return base;
+  }
   if (opts.dryRun) {
     base.message = `Se borrarían los datos personales de ${pending} personas (simulación, nada cambió).`;
     return base;
@@ -70,6 +75,8 @@ export function purgePii(ctx: AppContext, opts: PurgeOptions = {}): PurgeResult 
     ctx.meta.set('purge_summary', JSON.stringify(summary));
     ctx.audit.append(opts.by ?? 'system', 'PII_PURGED', { persons: pending, credentials, retentionDays });
   })();
+  // Las fotos cargadas desde archivo también son datos personales (fuera de la transacción: es disco).
+  ctx.photos.purgeAll();
   return { ...base, credentials, summary, message: `Datos personales de ${pending} personas borrados de forma definitiva.` };
 }
 

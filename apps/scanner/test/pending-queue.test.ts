@@ -77,7 +77,9 @@ describe('cola de pendientes', () => {
 
   it('firma alterada → BAD_SIGNATURE; ID manual → se busca localmente', async () => {
     const token = signCredentialToken(cred(1), key);
-    const tampered = token.slice(0, -2) + (token.endsWith('A') ? 'BB' : 'AA');
+    // Cambia un carácter del medio de la firma: los últimos de base64url pueden ser bits de relleno y no alterarla.
+    const sigAt = token.lastIndexOf('.') + 10;
+    const tampered = token.slice(0, sigAt) + (token[sigAt] === 'A' ? 'B' : 'A') + token.slice(sigAt + 1);
     expect((await processInput(tampered, device, config)).result.reasonCode).toBe('BAD_SIGNATURE');
     expect((await processInput('basura', device, config)).result.reasonCode).toBe('MALFORMED');
     const manual = await processInput(cred(2).id, device, config);

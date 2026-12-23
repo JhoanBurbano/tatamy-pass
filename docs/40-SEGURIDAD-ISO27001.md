@@ -124,6 +124,7 @@ Activos protegidos: (1) el acceso a zonas restringidas, (2) los datos personales
 | A9 | **Replay de eventos de sync** | Tampering | Reenviar sobres capturados para "inyectar" salidas o entradas. | Alterar anti-passback. | Idempotencia por `(origin, seq)`: un sobre repetido se ignora; cada dispositivo tiene token propio; TLS impide capturar. Un dispositivo no puede emitir sobres con `origin` de otro (el host valida `origin == deviceId` del token). | Bajo. |
 | A10 | **Manipulación del log** (borrar un ingreso para ocultar un fraude) | Repudiation / Tampering | Acceso a la base del host. | Pérdida de trazabilidad. | `AuditRecord` con hash encadenado: cualquier edición rompe la cadena desde ese punto; copias en standby, USB y nube para comparar; script `tatami audit verify`. | Bajo. |
 | A11 | **Denegación de servicio en puerta** (saturar el scanner con QR inválidos) | DoS | Mostrar QR basura repetidamente. | Cola en la puerta. | Verificación < 300 ms, rechazo inmediato; el supervisor aparta a la persona. | Bajo. |
+| A13 | **URL de foto filtrada** (fotos cargadas desde archivo, `GET /photos/<nombre>` sin sesión porque el scanner las cachea con `fetch` simple) | Information disclosure | Alguien con la URL (captura del snapshot, log, equipo de staff) descarga la foto de una persona, incluidos menores. | Ver la cara de una persona acreditada. | Nombre aleatorio de 128 bits, sin listado de carpeta, `nosniff` y `noindex`; la URL no va en el QR, ni a la nube, ni a la auditoría, y el log del host la recorta (`/photos/…`); la red es la LAN de staff con TLS; la purga borra la carpeta. Mismo modelo que las URLs públicas de Vercel Blob de la nube. | **Aceptado** (Nacional 2026). Pendiente: limitar `/sync/snapshot` a dispositivos y ADMIN/SUPERVISOR para que otros roles con sesión no reciban las URLs. |
 | A12 | **Filtración de la clave privada** | Spoofing total | Fuga del archivo + passphrase. | Cualquiera emite credenciales válidas. | Clave cifrada, passphrase separada, solo en nube y host de emisión; rotación por evento; procedimiento de emergencia §6.4. | Bajo; impacto alto. Por eso existe el runbook. |
 
 ## 4. Controles antifraude en capas
@@ -221,6 +222,7 @@ La passphrase: mínimo 20 caracteres, generada con un gestor de contraseñas, nu
 
 - El formulario de inscripción muestra el aviso de privacidad (§6.6) antes del botón de enviar; el consentimiento es un checkbox no premarcado.
 - Para datos importados de SportData, el comité debe haber obtenido el consentimiento en la inscripción a SportData; se registra `source=import` y se envía un correo informativo con el aviso y el canal para ejercer derechos.
+- **Carga desde archivo en el host** (`npm run import:roster`, [80 §5.2](./80-COMO-PROBAR.md)): las personas quedan con `source=import` y sin `consentAt` (no se inventa). Antes de cargar, el comité firma un **acta** que diga dónde y cuándo se obtuvo el consentimiento de los acudientes (inscripción de las academias) y quién lo custodia; el acta es la evidencia de 5.34 para esas personas.
 
 ### 6.4 Retención y purga (90 días)
 
@@ -233,6 +235,8 @@ La passphrase: mínimo 20 caracteres, generada con un gestor de contraseñas, nu
 | Listas impresas de modo degradado | Hasta T+1 | Destrucción (trituradora) con acta. |
 
 La purga la ejecuta `tatami purge --event nac2026` en el host y un cron en la nube; ambos registran conteos. El Auditor verifica en T+90.
+
+Con la carga desde archivo quedan además copias fuera de la base que la purga del host **no** alcanza y se destruyen con el acta de purga: la carpeta `photos/` copiada a la USB y al equipo de respaldo, la exportación para imprenta (`acrilico/`, con `indice.csv`), `import-report.txt`, las carpetas fuente (Excel y fotos recibidos) y los archivos que se enviaron al taller. La carpeta `photos/` del host sí la borra la purga (también si una purga anterior se cortó).
 
 ### 6.5 Derechos del titular (habeas data / ARCO)
 

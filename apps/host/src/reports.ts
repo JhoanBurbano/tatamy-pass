@@ -42,7 +42,7 @@ export interface GateRow {
 
 export interface LiveSnapshot {
   at: string; date: string;
-  kpis: { entriesToday: number; accredited: number; ratePerMin: number; peakRatePerMin: number; peakAt: string | null; pendingTotal: number; pendingDevices: number; openAlerts: number; devicesOnline: number; devicesOffline: number };
+  kpis: { entriesToday: number; uniquePersonsToday: number; accredited: number; ratePerMin: number; peakRatePerMin: number; peakAt: string | null; pendingTotal: number; pendingDevices: number; openAlerts: number; devicesOnline: number; devicesOffline: number };
   gates: GateRow[];
   insideByZone: Array<{ code: string; name: string; inside: number; tracksExit: boolean }>;
   recent: ScanEvent[];
@@ -64,9 +64,12 @@ export function liveSnapshot(ctx: AppContext, now = Date.now()): LiveSnapshot {
   const perDeviceDenied = new Map<string, number>();
   const perMinute = new Map<string, number>();
   let entriesToday = 0, lastMinute = 0;
+  // personas distintas que entraron hoy (una credencial cuenta una vez aunque reingrese o pase por puertas internas)
+  const enteredToday = new Set<string>();
   for (const e of todays) {
     if (isEntry(e)) {
       entriesToday++;
+      if (e.credentialId) enteredToday.add(e.credentialId);
       perDeviceToday.set(e.deviceId, (perDeviceToday.get(e.deviceId) ?? 0) + 1);
       if (e.at >= fiveMinAgo) perDevice5.set(e.deviceId, (perDevice5.get(e.deviceId) ?? 0) + 1);
       if (e.at >= oneMinAgo) lastMinute++;
@@ -101,7 +104,7 @@ export function liveSnapshot(ctx: AppContext, now = Date.now()): LiveSnapshot {
   return {
     at: new Date(now).toISOString(), date,
     kpis: {
-      entriesToday, accredited: ctx.credentials.count(), ratePerMin: lastMinute, peakRatePerMin, peakAt,
+      entriesToday, uniquePersonsToday: enteredToday.size, accredited: ctx.credentials.count(), ratePerMin: lastMinute, peakRatePerMin, peakAt,
       pendingTotal: active.reduce((s, g) => s + g.pending, 0), pendingDevices: active.filter((g) => g.pending > 0).length,
       openAlerts: ctx.alerts.countOpen(), devicesOnline: active.filter((g) => g.status === 'ok' || g.status === 'warn').length, devicesOffline: active.filter((g) => g.status === 'off').length
     },

@@ -3,7 +3,10 @@ import { buildApp } from './server.js';
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? '0.0.0.0';
 
-const app = await buildApp({ logger: true });
+// Las URLs de fotos son secretas (nombre aleatorio): no van completas al log.
+const app = await buildApp({
+  logger: { serializers: { req: (req: { method: string; url: string }) => ({ method: req.method, url: req.url.startsWith('/photos/') ? '/photos/…' : req.url }) } }
+});
 if (app.ctx.users.count() === 0 && app.ctx.mode === 'primary') {
   app.log.warn('No hay usuarios. Ejecuta `npm run seed` para crear el evento de prueba.');
 }

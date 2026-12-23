@@ -30,6 +30,12 @@ export class AssetCache {
   private cache = new Map<string, Promise<Embedded>>();
   constructor(private doc: PDFDocument, private assets: Record<string, BadgeAsset>) {}
 
+  /** Logo de ejemplo de la plantilla o que no existe: no se imprime (no deja cajas punteadas en la credencial). */
+  isPlaceholder(id: string): boolean {
+    const a = this.assets[id];
+    return !a || a.placeholder === true;
+  }
+
   get(id: string): Promise<Embedded> {
     let p = this.cache.get(id);
     if (!p) { p = this.embed(id); this.cache.set(id, p); }

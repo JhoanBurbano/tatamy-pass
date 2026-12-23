@@ -102,7 +102,8 @@ describe('evaluateScan — firma y evento', () => {
   it('DENY por firma alterada', () => {
     const cred = makeCredential(1, 'COMP');
     const t = signCredentialToken(cred, KEY);
-    const r = scanToken(cred, { token: t.slice(0, -2) + (t.endsWith('AA') ? 'BB' : 'AA') });
+    const at = t.lastIndexOf('.') + 10; // medio de la firma: los últimos caracteres pueden ser relleno
+    const r = scanToken(cred, { token: t.slice(0, at) + (t[at] === 'A' ? 'B' : 'A') + t.slice(at + 1) });
     expect(r.reasonCode).toBe('BAD_SIGNATURE');
     expect(r.nextAction).toContain('supervisor');
   });
