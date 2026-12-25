@@ -15,7 +15,7 @@ import {
 } from 'pdf-lib';
 import QRCode from 'qrcode';
 import {
-  accessText, artworkFrontAsset, badgeTextsFromConfig, code128Bars, defaultBadgeTemplate, displayCredentialId, encodeCode128B, resolveBadgeFields, roleBandStyle,
+  accessText, artworkFrontAsset, badgeBackCards, badgeTextsFromConfig, code128Bars, defaultBadgeTemplate, displayCredentialId, encodeCode128B, resolveBadgeFields, roleBandStyle,
   type BadgeArtwork, type BadgeIcon, type BadgePersonData, type BadgeRect, type BadgeTemplate, type Credential, type EventConfig
 } from '@tatami/core';
 import { AssetCache, type Embedded } from './assets.js';
@@ -502,9 +502,8 @@ async function back(c: Card, assets: AssetCache, cred: PrintableCredential, conf
     y += h + 2;
   }
   // contacto de emergencia + EPS
-  const cards: { label: string; icon: BadgeIcon; lines: string[] }[] = [];
-  if (b.emergencyContact.visible && t.privacy.printEmergency) cards.push({ label: b.emergencyContact.label, icon: b.emergencyContact.icon, lines: cred.person?.emergencyContact ? [cred.person.emergencyContact.name, cred.person.emergencyContact.phone] : ['—'] });
-  if (b.eps.visible && t.privacy.printEps) cards.push({ label: b.eps.label, icon: b.eps.icon, lines: cred.person?.eps ? [cred.person.eps.name, cred.person.eps.regime ?? ''].filter(Boolean) : ['—'] });
+  // Privacidad efectiva del rol (ADR-0009, `privacy.byRole`): la decide core, no el renderer.
+  const cards = badgeBackCards(t, cred.roleCode, cred.person);
   if (cards.length) {
     const h = 16;
     const w = (c.w - 14 - (cards.length - 1) * 2) / cards.length;

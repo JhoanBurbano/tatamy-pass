@@ -67,6 +67,61 @@ function AssetThumb({ asset }: { asset?: BadgeTemplate['assets'][string] }) {
   return <img alt="" src={`data:${asset.mime};base64,${asset.dataBase64}`} style={{ width: 54, height: 24, objectFit: 'contain', background: '#fff', border: '1px solid var(--line)', borderRadius: 4 }} />;
 }
 
+type DocChoice = '' | 'mask' | 'full' | 'none';
+type YesNo = '' | 'yes' | 'no';
+
+/** Excepciones por rol a la regla general de privacidad ("Como la regla general" = sin excepción). */
+function PrivacyByRole({ t, roles, ro, patch, error }: { t: BadgeTemplate; roles: RoleInfo[]; ro: boolean; patch: (f: (d: BadgeTemplate) => void) => void; error?: string }) {
+  const rule = (code: string) => t.privacy.byRole?.[code] ?? {};
+  const docOf = (code: string): DocChoice => {
+    const r = rule(code);
+    if (r.printDocument === false) return 'none';
+    if (r.printDocument === undefined && r.maskDocument === undefined) return '';
+    return (r.maskDocument ?? t.privacy.maskDocument) ? 'mask' : 'full';
+  };
+  const yn = (v: boolean | undefined): YesNo => (v === undefined ? '' : v ? 'yes' : 'no');
+  const set = (code: string, f: (r: NonNullable<BadgeTemplate['privacy']['byRole']>[string]) => void) => patch((d) => {
+    const byRole = (d.privacy.byRole ??= {});
+    const r = { ...(byRole[code] ?? {}) };
+    f(r);
+    for (const k of Object.keys(r) as Array<keyof typeof r>) if (r[k] === undefined) delete r[k];
+    if (Object.keys(r).length) byRole[code] = r; else delete byRole[code];
+    if (!Object.keys(byRole).length) delete d.privacy.byRole;
+  });
+  const setDoc = (code: string, v: DocChoice) => set(code, (r) => {
+    r.printDocument = v === '' ? undefined : v !== 'none';
+    r.maskDocument = v === 'mask' ? true : v === 'full' ? false : undefined;
+  });
+  const fromYn = (v: YesNo) => (v === '' ? undefined : v === 'yes');
+  const count = Object.keys(t.privacy.byRole ?? {}).length;
+  return (
+    <div className="stack" style={{ gap: 6 }} data-testid="privacy-by-role">
+      <span className="label small">Excepciones por rol {count > 0 && <Tag tone="info">{count} {count === 1 ? 'rol' : 'roles'}</Tag>}</span>
+      <span className="muted small">Ejemplo: el contacto de emergencia solo en los competidores menores, o el documento completo solo al personal. Lo que dejes en "Como arriba" sigue la regla general.</span>
+      <div className="priv-roles">
+        {roles.map((r) => (
+          <fieldset key={r.code} className="priv-role">
+            <legend><span className="role-dot" style={{ background: r.color }} aria-hidden /> {r.name}</legend>
+            <label><span className="small muted">Documento</span>
+              <select disabled={ro} aria-label={`Documento para ${r.name}`} value={docOf(r.code)} onChange={(e) => setDoc(r.code, e.target.value as DocChoice)}>
+                <option value="">Como arriba</option><option value="mask">Enmascarado</option><option value="full">Completo</option><option value="none">No imprimir</option>
+              </select></label>
+            <label><span className="small muted">Emergencia</span>
+              <select disabled={ro} aria-label={`Contacto de emergencia para ${r.name}`} value={yn(rule(r.code).printEmergency)} onChange={(e) => set(r.code, (x) => { x.printEmergency = fromYn(e.target.value as YesNo); })}>
+                <option value="">Como arriba</option><option value="yes">Imprimir</option><option value="no">No imprimir</option>
+              </select></label>
+            <label><span className="small muted">EPS</span>
+              <select disabled={ro} aria-label={`EPS para ${r.name}`} value={yn(rule(r.code).printEps)} onChange={(e) => set(r.code, (x) => { x.printEps = fromYn(e.target.value as YesNo); })}>
+                <option value="">Como arriba</option><option value="yes">Imprimir</option><option value="no">No imprimir</option>
+              </select></label>
+          </fieldset>
+        ))}
+      </div>
+      {error && <span className="hint error">{error}</span>}
+    </div>
+  );
+}
+
 export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[] }) {
   const { toast } = useToast();
   const [t, setT] = useState<BadgeTemplate | null>(null);
@@ -359,6 +414,7 @@ export function DisenoCredencial({ ro, roles }: { ro: boolean; roles: RoleInfo[]
           <label className="check" style={{ marginLeft: 24 }}><input type="checkbox" disabled={ro || !t.privacy.printDocument} checked={!!t.privacy.maskDocument} onChange={(e) => patch((d) => { d.privacy.maskDocument = e.target.checked; })} />Mostrar solo los 4 últimos dígitos (****1223)</label>
           <label className="check"><input type="checkbox" disabled={ro} checked={t.privacy.printEmergency} onChange={(e) => patch((d) => { d.privacy.printEmergency = e.target.checked; })} />Imprimir el contacto de emergencia (nombre y teléfono) en el reverso</label>
           <label className="check"><input type="checkbox" disabled={ro} checked={t.privacy.printEps} onChange={(e) => patch((d) => { d.privacy.printEps = e.target.checked; })} />Imprimir la EPS y el régimen en el reverso</label>
+          <PrivacyByRole t={t} roles={roles} ro={ro} patch={patch} error={errors.find((e) => e.path.startsWith('privacy.byRole'))?.message} />
         </Section>
       </div>
 

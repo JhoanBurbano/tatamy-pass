@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maskDocument, missingLogos,
+import { badgeBackCards, maskDocument, missingLogos, privacyFor,
   accessText, artworkFrontAsset, badgeTextsFromConfig, defaultBadgeTemplate, displayCredentialId, eventDateLine, filterPersonForBadge, resolveBadgeFields, roleBandStyle, validateBadgeTemplate, type BadgeArtwork, type BadgeTemplate
 } from '../src/badge-template.js';
 import { createDefaultConfig, resolveZones } from '../src/default-config.js';
@@ -169,6 +169,37 @@ describe('textos desde la config', () => {
     t.assets['logo-itf'] = { name: 'ITF', mime: 'image/png', dataBase64: 'iVBORw0KGgo=' };
     t.back.sponsors.logos = ['nuevo'];
     expect(missingLogos(t)).toEqual(['logo-federacion', 'logo-alcaldia', 'logo-secretaria', 'nuevo']);
+  });
+
+  it('privacidad por rol: la excepción del rol pisa solo lo que define', () => {
+    const t = defaultBadgeTemplate();
+    t.privacy.byRole = { [cred.roleCode]: { printEmergency: true, maskDocument: false }, STAFF: { printDocument: false } };
+    expect(validateBadgeTemplate(t)).toEqual([]);
+    expect(privacyFor(t, cred.roleCode)).toEqual({ printDocument: true, maskDocument: false, printEps: false, printEmergency: true });
+    expect(privacyFor(t, 'STAFF')).toEqual({ printDocument: false, maskDocument: true, printEps: false, printEmergency: false });
+    expect(privacyFor(t, 'OTRO')).toEqual({ printDocument: true, maskDocument: true, printEps: false, printEmergency: false });
+    expect(privacyFor(t)).toEqual(privacyFor(t, 'OTRO'));
+    const p = filterPersonForBadge(t, person, cred.roleCode)!;
+    expect(p.emergencyContact).toEqual(person.emergencyContact);
+    expect(p.documentNumber).toBe('1061234567');
+    expect(resolveBadgeFields(t, cred, p, config)[1].value).toBe('1061234567');
+    expect(filterPersonForBadge(t, person, 'STAFF')!.documentNumber).toBeUndefined();
+    expect(filterPersonForBadge(t, person)!.emergencyContact).toBeUndefined();
+    // reverso: la tarjeta de emergencia sigue la regla del rol, no la general
+    t.back.emergencyContact.visible = true; t.back.eps.visible = true;
+    expect(badgeBackCards(t, cred.roleCode, p).map((c) => [c.kind, c.lines])).toEqual([['emergency', [person.emergencyContact!.name, person.emergencyContact!.phone]]]);
+    expect(badgeBackCards(t, 'OTRO', filterPersonForBadge(t, person, 'OTRO'))).toEqual([]);
+    t.privacy.printEps = true; t.privacy.byRole!.STAFF = { printEps: false };
+    expect(badgeBackCards(t, 'STAFF', undefined)).toEqual([]);
+    expect(badgeBackCards(t, 'OTRO', undefined).map((c) => [c.kind, c.lines])).toEqual([['eps', ['—']]]);
+    t.back.eps.visible = false;
+    expect(badgeBackCards(t, 'OTRO', undefined)).toEqual([]);
+    // validación
+    const bad = defaultBadgeTemplate() as unknown as { privacy: Record<string, unknown> };
+    bad.privacy.byRole = { 'mal rol': {}, COMP: { printEps: 'sí', color: true }, VOL: 3 };
+    expect(validateBadgeTemplate(bad).map((e) => e.path)).toEqual(['privacy.byRole.mal rol', 'privacy.byRole.COMP.printEps', 'privacy.byRole.COMP.color', 'privacy.byRole.VOL']);
+    bad.privacy.byRole = [];
+    expect(validateBadgeTemplate(bad).map((e) => e.path)).toEqual(['privacy.byRole']);
   });
 
   it('resolveBadgeFields y privacidad', () => {
