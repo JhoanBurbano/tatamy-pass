@@ -9,14 +9,15 @@ import { READERS, type RouteModule } from './shared.js';
 
 export const registerSystemRoutes: RouteModule = (app, ctx, g) => {
   // ---- health público (sin sesión): lo usan scanners y el standby ----
-  /** Salud pública (sin sesión): modo, retraso de réplica, conteos, integridad de la auditoría y último backup. La usan scanners y el respaldo. */
+  /** Salud pública (sin sesión): modo, `demo` si es el host de `npm run demo`, retraso de réplica, conteos, integridad de la auditoría y último backup. La usan scanners y el respaldo. */
   app.get('/health', async () => {
     const lastBackupAt = ctx.meta.get('lastBackupAt') ?? listBackups(ctx.backupsDir)[0]?.at ?? null;
     const rep = ctx.replica.status();
     return {
       ok: true, event: ctx.config.eventId, mode: ctx.mode, role: ctx.mode, lagSeconds: ctx.mode === 'standby' ? rep.lagSeconds : 0, time: new Date().toISOString(),
       credentials: ctx.credentials.count(), scans: ctx.scans.count(), devices: ctx.devices.all().length, radio: ctx.radio.connected(),
-      audit: ctx.audit.verify(), lastBackupAt, standby: ctx.mode === 'standby' ? rep : undefined
+      audit: ctx.audit.verify(), lastBackupAt, standby: ctx.mode === 'standby' ? rep : undefined,
+      demo: ctx.demo || undefined
     };
   });
 

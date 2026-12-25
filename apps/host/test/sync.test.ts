@@ -33,6 +33,13 @@ describe('health y auth', () => {
     const r = await app.inject({ method: 'GET', url: '/health' });
     expect(r.statusCode).toBe(200);
     expect(r.json()).toMatchObject({ ok: true, event: 'nac2026', credentials: 50 });
+    expect(r.json().demo).toBeUndefined();
+  });
+
+  it('GET /health anuncia demo solo en el host de npm run demo', async () => {
+    const demo = await buildApp({ dbPath: ':memory:', config: createDefaultConfig(), signingKey: key, backupsDir: join(tmp, 'backups-demo'), demo: true });
+    expect((await demo.inject({ method: 'GET', url: '/health' })).json().demo).toBe(true);
+    await demo.close();
   });
 
   it('login correcto e incorrecto', async () => {

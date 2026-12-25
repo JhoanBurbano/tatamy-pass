@@ -64,6 +64,8 @@ export interface AppOptions {
   piiPassphrase?: string;
   /** Ruta de `badge-template.json`. Por defecto junto a la base (`data/`) o `TP_BADGE_TEMPLATE`; `null` = solo en memoria (tests). */
   templatePath?: string | null;
+  /** Host de `npm run demo` (datos inventados): `/health` lo anuncia y el login muestra el usuario de prueba. */
+  demo?: boolean;
 }
 
 export interface AppContext {
@@ -96,6 +98,8 @@ export interface AppContext {
   radio: RadioHub;
   replicaKey: string | undefined;
   startedAt: string;
+  /** `true` solo en el host de `npm run demo`. */
+  demo: boolean;
   /** Sustituye la config en memoria (misma referencia: los repos la comparten) y opcionalmente la persiste. */
   applyConfig(next: EventConfig, opts?: { persist?: boolean }): EventConfig;
 }
@@ -119,7 +123,7 @@ export function createContext(opts: AppOptions = {}): AppContext {
     photos: new PhotoStore(opts.photosDir ?? process.env.TP_PHOTOS_DIR ?? photosDir(dbPath)),
     backupsDir: opts.backupsDir ?? process.env.TP_BACKUPS_DIR ?? join(process.cwd(), 'backups'),
     backupsDir2: opts.backupsDir2 === undefined ? backupSettingsFromEnv().dir2 : opts.backupsDir2,
-    configPath, replicaKey: opts.replicaKey ?? process.env.TP_REPLICA_KEY, startedAt: new Date().toISOString(),
+    configPath, replicaKey: opts.replicaKey ?? process.env.TP_REPLICA_KEY, startedAt: new Date().toISOString(), demo: opts.demo === true,
     applyConfig(next: EventConfig, o: { persist?: boolean } = {}) {
       const merged = withKey(next);
       for (const k of Object.keys(ctx.config)) delete (ctx.config as unknown as Record<string, unknown>)[k];

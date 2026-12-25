@@ -56,6 +56,9 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   const [host, setHost] = useState(getHostUrl());
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
+  // Host de `npm run demo`: se dice que los datos son inventados y con qué usuario entrar.
+  useEffect(() => { void api<{ demo?: boolean }>('/health').then((h) => setDemo(h.demo === true), () => undefined); }, [host]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(undefined);
@@ -74,14 +77,15 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
         <div className="brand" style={{ color: 'var(--fg)', padding: 0 }}><span className="mark" />Tatami Pass</div>
         <div>
           <h1>Panel del host</h1>
-          <p className="muted small">Entra con tu usuario del evento.</p>
+          <p className="muted small">Acreditación y control de accesos del evento: puertas en vivo, credenciales, alertas e impresión, aunque no haya internet.</p>
         </div>
+        {demo && <div className="info-box" data-testid="demo-login-hint">Demo con datos inventados. Entra con <b>admin</b> / <b>admin123</b>.</div>}
         {canChangeHost && (
           <Field label="Dirección del computador central" hint="En producción el panel se abre desde el propio host (/admin) y este campo no aparece.">
             <input value={host} onChange={(e) => setHost(e.target.value)} placeholder="http://192.168.10.2:8787" />
           </Field>
         )}
-        <Field label="Usuario"><input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
+        <Field label="Usuario" hint="El que te dio la coordinación del evento."><input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></Field>
         <Field label="Contraseña"><input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         {error && <div className="error-box" role="alert">{error}</div>}
         <button className="btn pri" disabled={busy || !username || !password}>{busy ? 'Entrando…' : 'Entrar'}</button>
@@ -100,7 +104,13 @@ function Shell({ session, onLogout }: { session: Session; onLogout: () => void }
   const cloud = usePoll((signal) => api<{ configured: boolean; lastCloudSyncAt: string | null; online: boolean | null }>('/sync/cloud/status', { signal }), 30_000);
   const h = health.data;
   const mode = h?.mode ?? session.mode;
-  useEffect(() => { if (pages.length && (!hash || !pages.some((p) => p.id === hash))) go(pages[0].id); }, [hash, pages, go]);
+  // Ruta que no existe o que el rol no ve: se lleva a la primera página permitida y se dice por qué.
+  const [notice, setNotice] = useState<{ text: string; page: string }>();
+  useEffect(() => {
+    if (!pages.length || (hash && pages.some((p) => p.id === hash))) return;
+    if (hash) setNotice({ page: pages[0].id, text: PAGES.some((p) => p.id === hash) ? 'Esa página no está en tu rol. Te llevamos a la primera que sí puedes usar.' : 'Esa página no existe. Te llevamos a la primera de tu rol.' });
+    go(pages[0].id);
+  }, [hash, pages, go]);
   // Control de entradas e Inscriptor no tienen páginas en este panel: aviso claro en vez de una pantalla rota.
   if (!current) {
     return (
@@ -140,6 +150,7 @@ function Shell({ session, onLogout }: { session: Session; onLogout: () => void }
             {session.user.role === 'ADMIN' && <a href="#/sistema" className="btn sm">Ir a Sistema para promoverlo</a>}
           </div>
         )}
+        {notice && notice.page === current.id && <div className="info-box" role="status" data-testid="route-notice" style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}><span style={{ flex: 1 }}>{notice.text}</span><button className="btn sm" onClick={() => setNotice(undefined)}>Entendido</button></div>}
         <div key={current.id} className="page">{current.render(session)}</div>
       </main>
     </div>
