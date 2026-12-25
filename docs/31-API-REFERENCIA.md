@@ -132,14 +132,14 @@ Autenticación: `Authorization: Bearer <token>` con el token de `POST /auth/logi
 
 | Método | Ruta | Quién puede | Qué hace | Código |
 |---|---|---|---|---|
-| `GET` | `/health` | Público (sin sesión) | Salud pública (sin sesión): modo, retraso de réplica, conteos, integridad de la auditoría y último backup. La usan scanners y el respaldo. | [system.ts:13](../apps/host/src/routes/system.ts#L13) |
-| `GET` | `/system/health` | Administrador, Coordinador, Supervisor, Auditor | Salud detallada para el panel: reloj, disco, copias, nube, respaldo, purga, cifrado y clave de firma. | [system.ts:24](../apps/host/src/routes/system.ts#L24) |
-| `GET` | `/backup/list` | Administrador, Coordinador, Supervisor, Auditor | Copias de seguridad en los dos destinos y estado del programador. | [system.ts:43](../apps/host/src/routes/system.ts#L43) |
-| `POST` | `/backup/snapshot` | Administrador | Crea una copia ahora (`VACUUM INTO`) en ambos destinos y rota las antiguas. | [system.ts:45](../apps/host/src/routes/system.ts#L45) |
-| `POST` | `/backup/verify` | Administrador, Coordinador, Supervisor, Auditor | Abre una copia, comprueba su integridad y cuenta filas; las compara con el estado actual. | [system.ts:56](../apps/host/src/routes/system.ts#L56) |
-| `POST` | `/backup/restore` | Administrador | Restaura una copia (exige `confirm: "RESTAURAR"`); antes guarda una copia de seguridad del estado actual. | [system.ts:68](../apps/host/src/routes/system.ts#L68) |
-| `POST` | `/system/promote` | Administrador | Convierte el equipo de respaldo en principal (exige `confirm: "PROMOVER"`). Solo si el principal no responde. | [system.ts:83](../apps/host/src/routes/system.ts#L83) |
-| `POST` | `/system/purge` | Administrador | Purga de datos personales: por defecto `dryRun`; para ejecutar exige `confirm` = nombre del evento. No se puede deshacer. | [system.ts:93](../apps/host/src/routes/system.ts#L93) |
+| `GET` | `/health` | Público (sin sesión) | Salud pública (sin sesión): modo, `demo` si es el host de `npm run demo`, retraso de réplica, conteos, integridad de la auditoría y último backup. La usan scanners y el respaldo. | [system.ts:13](../apps/host/src/routes/system.ts#L13) |
+| `GET` | `/system/health` | Administrador, Coordinador, Supervisor, Auditor | Salud detallada para el panel: reloj, disco, copias, nube, respaldo, purga, cifrado y clave de firma. | [system.ts:25](../apps/host/src/routes/system.ts#L25) |
+| `GET` | `/backup/list` | Administrador, Coordinador, Supervisor, Auditor | Copias de seguridad en los dos destinos y estado del programador. | [system.ts:44](../apps/host/src/routes/system.ts#L44) |
+| `POST` | `/backup/snapshot` | Administrador | Crea una copia ahora (`VACUUM INTO`) en ambos destinos y rota las antiguas. | [system.ts:46](../apps/host/src/routes/system.ts#L46) |
+| `POST` | `/backup/verify` | Administrador, Coordinador, Supervisor, Auditor | Abre una copia, comprueba su integridad y cuenta filas; las compara con el estado actual. | [system.ts:57](../apps/host/src/routes/system.ts#L57) |
+| `POST` | `/backup/restore` | Administrador | Restaura una copia (exige `confirm: "RESTAURAR"`); antes guarda una copia de seguridad del estado actual. | [system.ts:69](../apps/host/src/routes/system.ts#L69) |
+| `POST` | `/system/promote` | Administrador | Convierte el equipo de respaldo en principal (exige `confirm: "PROMOVER"`). Solo si el principal no responde. | [system.ts:84](../apps/host/src/routes/system.ts#L84) |
+| `POST` | `/system/purge` | Administrador | Purga de datos personales: por defecto `dryRun`; para ejecutar exige `confirm` = nombre del evento. No se puede deshacer. | [system.ts:94](../apps/host/src/routes/system.ts#L94) |
 
 ## 2. Nube (`apps/registration`, Next.js App Router)
 

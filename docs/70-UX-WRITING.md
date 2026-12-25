@@ -318,6 +318,22 @@ Contacto de emergencia y EPS (sección opcional del formulario; obligatoria si `
 | Diseñador, vista previa con error | No se pudo generar la vista previa. Revisa los errores marcados en el formulario. | |
 | Scanner, modo demo (solo `npm run demo`) | Válido · Anti-passback · Revocado · Alterado | Barra de la demo; no existe en el build del evento. |
 
+### 6.6 Listo para mercado (auditoría de producto, dic. 2026)
+
+| Dónde | Texto | Nota |
+|---|---|---|
+| Panel, login | Acreditación y control de accesos del evento: puertas en vivo, credenciales, alertas e impresión, aunque no haya internet. | Propuesta de valor bajo "Panel del host". |
+| Panel, login, ayuda del usuario | El que te dio la coordinación del evento. | |
+| Panel, login de la demo | Demo con datos inventados. Entra con **admin** / **admin123**. | Solo si `/health` devuelve `demo: true` (`npm run demo`). |
+| Panel, ruta fuera del rol | Esa página no está en tu rol. Te llevamos a la primera que sí puedes usar. | Botón "Entendido". |
+| Panel, ruta inexistente | Esa página no existe. Te llevamos a la primera de tu rol. | |
+| Diseñador, privacidad | Excepciones por rol · Como arriba / Enmascarado / Completo / No imprimir · Imprimir / No imprimir | Ayuda: "Ejemplo: el contacto de emergencia solo en los competidores menores, o el documento completo solo al personal. Lo que dejes en "Como arriba" sigue la regla general." |
+| Inscripción, 404 | Esta página no existe · Puede que el enlace esté incompleto o haya cambiado. Desde aquí puedes inscribirte o consultar tu inscripción. | Botones "Ir a la inscripción" y "Consultar estado". |
+| Inscripción, pie | Aviso de privacidad | Enlace a `/privacidad`. |
+| Inscripción, `/privacidad`, lista | Según tu rol, la credencial impresa puede mostrar tu documento completo, solo los últimos dígitos (****1234) o no mostrarlo; la organización lo decide. | Exacto a propósito: la nube no conoce la plantilla del host. |
+| Inscripción, `/privacidad` sin aviso | La coordinación del evento aún no ha publicado el aviso. Escríbele antes de inscribirte si tienes dudas sobre tus datos. | El texto del aviso lo define Panel › Evento. |
+| Inscripción, compartir | Inscríbete en línea · Recibe tu credencial con QR firmado y preséntala en la puerta del evento. | Imagen Open Graph y descripción. |
+
 ## 7. Microcopy de botones
 
 Verbo en infinitivo o imperativo corto. Máximo 3 palabras. Sin "Aceptar/Cancelar" genérico cuando se puede decir la acción.

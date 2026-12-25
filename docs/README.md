@@ -36,6 +36,7 @@ Los números dicen **de qué trata** y **en qué orden se lee**. No se renumeran
 | **90** | Montaje del ecosistema (de cero a simulacro) | [90-MONTAJE-ECOSISTEMA](./90-MONTAJE-ECOSISTEMA.md) |
 | **95** | ADRs (una decisión por archivo) | [95-ADR/](./95-ADR/) · plantilla [0000](./95-ADR/0000-plantilla.md) |
 | — | Modo demo (datos inventados, URLs para grabar) y eventos clave del producto | [DEMO](./DEMO.md), [EVENTOS](./EVENTOS.md) |
+| — | Auditoría de producto, KPIs, usabilidad y checklist RFM | [AUDITORIA-PRODUCTO](./AUDITORIA-PRODUCTO.md), [KPIS](./KPIS.md), [USABILIDAD](./USABILIDAD.md), [RFM](./RFM.md) |
 | **99** | Changelog | [99-CHANGELOG](./99-CHANGELOG.md) |
 | `_plantillas/` | Plantillas para copiar (runbook de incidente, actas, reporte de defecto, checklist día D) | [_plantillas/](./_plantillas/) |
 

@@ -14,7 +14,7 @@ En unos 15 segundos imprime las direcciones. `Ctrl+C` lo apaga todo. Cada arranq
 | Pieza | Dirección | Notas |
 |---|---|---|
 | Host (L2) | `http://localhost:8788` | `buildApp()` real sobre `.demo/tatami.db`. Puerto distinto al del host del evento (8787). |
-| Panel del host | `http://localhost:8788/admin` | Usuario `admin` / `admin123` (los demás roles en `apps/host/src/seed-data.ts`). |
+| Panel del host | `http://localhost:8788/admin` | Usuario `admin` / `admin123` (los demás roles en `apps/host/src/seed-data.ts`). El login de la demo lo recuerda: `buildApp({ demo: true })` hace que `/health` devuelva `demo: true`. |
 | Scanner (L1) | `http://localhost:5180` | Vite en modo `demo` (`VITE_DEMO=1`): se enrola solo, no abre la cámara ni la radio (sin avisos de permisos en el video). PIN `123456`. |
 | Ayudante de la demo | `http://localhost:8789` | Solo para el scanner: entrega el enrolamiento y los QR de los cuatro estados. No es parte del host. |
 
