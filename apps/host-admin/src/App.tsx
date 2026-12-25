@@ -94,7 +94,7 @@ function Login({ onLogin }: { onLogin: (s: Session) => void }) {
   );
 }
 
-interface Health { ok: boolean; mode: 'primary' | 'standby'; lagSeconds: number | null; time: string; lastBackupAt: string | null; devices: number; radio?: number; standby?: { message: string; online: boolean | null } }
+interface Health { ok: boolean; mode: 'primary' | 'standby'; lagSeconds: number | null; time: string; lastBackupAt: string | null; devices: number; radio?: number; demo?: boolean; standby?: { message: string; online: boolean | null } }
 
 function Shell({ session, onLogout }: { session: Session; onLogout: () => void }) {
   const pages = PAGES.filter((p) => p.roles.includes(session.user.role));
@@ -150,6 +150,7 @@ function Shell({ session, onLogout }: { session: Session; onLogout: () => void }
             {session.user.role === 'ADMIN' && <a href="#/sistema" className="btn sm">Ir a Sistema para promoverlo</a>}
           </div>
         )}
+        {h?.demo && <div className="info-box" data-testid="demo-banner" style={{ marginBottom: 12 }}>Demo con datos de ejemplo: lo que cambies aquí se borra cuando la demo se reinicia.</div>}
         {notice && notice.page === current.id && <div className="info-box" role="status" data-testid="route-notice" style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}><span style={{ flex: 1 }}>{notice.text}</span><button className="btn sm" onClick={() => setNotice(undefined)}>Entendido</button></div>}
         <div key={current.id} className="page">{current.render(session)}</div>
       </main>

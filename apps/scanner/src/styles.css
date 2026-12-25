@@ -346,6 +346,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 
 /* Modo demo (VITE_DEMO=1): barra discreta para simular lecturas; "h" la oculta para grabar */
 .viewfinder:not(:has(video[src])) { background: radial-gradient(120% 90% at 50% 40%, #1E293B, #0B1220); }
+.demo-caption { margin: 0 0 6px; font-size: 12px; color: var(--muted); text-align: center; }
 .demo-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .demo-btn { min-height: 48px; border-radius: 12px; border: 1px solid #CBD5E1; background: #fff; font-weight: 700; font-size: 12px; color: var(--text); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; }
 .demo-btn kbd { font-family: ui-monospace, monospace; font-size: 11px; background: #F1F5F9; border-radius: 4px; padding: 0 5px; }
