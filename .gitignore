@@ -28,3 +28,4 @@ design/screenshots/
 
 # modo demo (npm run demo): datos inventados, se borran en cada arranque
 .demo/
+.demo-vercel/

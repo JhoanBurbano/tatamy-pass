@@ -61,7 +61,7 @@ Si reinicias `npm run demo`, el scanner lo nota al recargar, olvida el enrolamie
 
 ### Credencial impresa
 
-En **Impresión › Diseño de la credencial** se ve la vista previa (anverso y reverso). Para un PDF real de una credencial de la demo: **Credenciales** → abre una → **Descargar PDF**. Con la plantilla por defecto el documento sale enmascarado (`****1223`), sin EPS ni contacto de emergencia, y los logos de ejemplo no se imprimen (el diseñador avisa "Faltan 8 logos").
+En **Impresión › Diseño de la credencial** se ve la vista previa (anverso y reverso). Para un PDF real de una credencial de la demo: **Credenciales** → abre una → **Descargar PDF**. La demo usa una plantilla neutra ("Open Demo · Sin validez", sin logos): el documento sale enmascarado (`****1223`), sin EPS ni contacto de emergencia, y el reverso avisa que la credencial no sirve para entrar a ningún evento.
 
 ## Variables
 
@@ -72,8 +72,35 @@ En **Impresión › Diseño de la credencial** se ve la vista previa (anverso y 
 | `DEMO_SCANNER_PORT` | `5180` | Puerto del scanner. |
 | `DEMO_NO_SCANNER=1` | — | Solo host y panel. |
 
+## Demo en línea (Vercel)
+
+La misma demo, abierta en internet para el portfolio, en dos proyectos de Vercel separados de cualquier despliegue del evento:
+
+| Qué | Proyecto | Para qué |
+|---|---|---|
+| Panel del host | `tatami-pass-demo` | Entra con **admin** / **admin123** (el login lo dice). Arriba de cada página: "Demo con datos de ejemplo". |
+| Scanner | `tatami-pass-demo-scanner` | Se enrola solo contra el host de demo. Sin cámara: teclas **1–4** o los botones Válido, Anti-passback, Revocado y Alterado (en el celular se tocan). |
+
+Se arma con `npm run demo:vercel` (`scripts/demo/build-vercel.mts`) en `.demo-vercel/` y se publica con `vercel deploy --prod` desde cada carpeta:
+
+```bash
+npm run demo:vercel -- host
+cd .demo-vercel/host && vercel deploy --prod --scope jhoanburbanos-projects
+DEMO_HOST_URL=https://<url-del-host> npm run demo:vercel -- scanner
+cd .demo-vercel/scanner && vercel deploy --prod --scope jhoanburbanos-projects
+```
+
+Qué cambia respecto a `npm run demo` (`scripts/demo/vercel-entry.mts`):
+
+- **El host es una función de Node** (Fastify empaquetado con esbuild; `better-sqlite3` lo instala Vercel para Linux). La base vive en `/tmp` de la instancia y **se vuelve a sembrar sola** al arrancar y cada 30 minutos: nada de lo que hagan los visitantes dura.
+- **Clave de firma de demo derivada de una frase pública** (kid `demo`, evento `demo2026`): no es secreta y no vale en ninguna puerta real; sirve para que todas las instancias firmen igual. Si Vercel atiende con otra instancia, el scanner sigue validando con su copia local (offline-first) y, cuando la demo se reinicia, se vuelve a enrolar solo.
+- **Credencial con marca neutra** ("Open Demo · Sin validez", sin logos ni el nombre del evento real; también en `npm run demo`).
+- **Acciones desactivadas** (403 con "En la demo pública esta acción está desactivada…"): restaurar, promover, purgar, nube (el host no llama a URLs de terceros), subir imágenes a la plantilla o volver a la plantilla del evento, y crear o tocar usuarios.
+- `/demo/enroll` y `/demo/scenarios` los sirve la propia función (en local los sirve el ayudante de `:8789`).
+- `noindex` en todo (`X-Robots-Tag` y `robots.txt`) y **sin analítica**: la puerta no lleva telemetría por diseño. Tatami Radio no funciona (las funciones no mantienen WebSockets).
+
 ## Cómo está hecho
 
-- `scripts/demo/run.mts`: arma la config del evento inventado, siembra con `seedCredentials` y `enrollDemoDevices` (los mismos del seed de desarrollo), simula el tráfico con eventos `deviceId:seq` (append-only, igual que los scanners) y genera las alertas con `ctx.alerts.fromScans`, como hace `POST /sync/events`.
+- `scripts/demo/world.mts`: arma la config del evento inventado y la plantilla neutra, siembra con `seedCredentials` y `enrollDemoDevices` (los mismos del seed de desarrollo), simula el tráfico con eventos `deviceId:seq` (append-only, igual que los scanners) y genera las alertas con `ctx.alerts.fromScans`, como hace `POST /sync/events`. Lo usan `scripts/demo/run.mts` (local) y `scripts/demo/vercel-entry.mts` (en línea).
 - `apps/scanner/src/demo.ts`: todo lo propio de la demo en el scanner. Solo se activa con `VITE_DEMO=1` (`apps/scanner/.env.demo`); en el build del evento queda inactivo (cada uso está tras la bandera y nunca llama al ayudante).
-- La demo no añade rutas al host ni cambia ningún invariante: firma Ed25519, offline-first, append-only y RBAC son los de producción.
+- La demo no añade rutas al host del evento (las de `/demo/*` solo existen en la función de Vercel) ni cambia ningún invariante: firma Ed25519, offline-first, append-only y RBAC son los de producción.

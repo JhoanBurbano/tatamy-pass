@@ -325,6 +325,10 @@ Contacto de emergencia y EPS (sección opcional del formulario; obligatoria si `
 | Panel, login | Acreditación y control de accesos del evento: puertas en vivo, credenciales, alertas e impresión, aunque no haya internet. | Propuesta de valor bajo "Panel del host". |
 | Panel, login, ayuda del usuario | El que te dio la coordinación del evento. | |
 | Panel, login de la demo | Demo con datos inventados. Entra con **admin** / **admin123**. | Solo si `/health` devuelve `demo: true` (`npm run demo`). |
+| Panel, aviso de la demo (todas las páginas) | Demo con datos de ejemplo: lo que cambies aquí se borra cuando la demo se reinicia. | Solo con `demo: true`. |
+| Scanner, demo (sobre la barra 1–4) | Demo con datos de ejemplo. Toca un estado para simular una lectura. | Solo con `VITE_DEMO=1`; se oculta con la barra ("h"). |
+| Demo en línea, acción desactivada | En la demo pública esta acción está desactivada. Pruébala con npm run demo en tu equipo. | 403 de la función de Vercel (restaurar, promover, purgar, nube, imágenes, usuarios). |
+| Credencial de la demo, reverso | Credencial de demostración: no sirve para entrar a ningún evento. | Plantilla "Open Demo · Sin validez". |
 | Panel, ruta fuera del rol | Esa página no está en tu rol. Te llevamos a la primera que sí puedes usar. | Botón "Entendido". |
 | Panel, ruta inexistente | Esa página no existe. Te llevamos a la primera de tu rol. | |
 | Diseñador, privacidad | Excepciones por rol · Como arriba / Enmascarado / Completo / No imprimir · Imprimir / No imprimir | Ayuda: "Ejemplo: el contacto de emergencia solo en los competidores menores, o el documento completo solo al personal. Lo que dejes en "Como arriba" sigue la regla general." |
