@@ -3,6 +3,7 @@
  * Todo se calcula a partir de scan_events (hechos) en la zona horaria del evento.
  */
 import type { EventConfig, ScanEvent } from '@tatami/core';
+import { deviceEventMeta } from '@tatami/core';
 import type { AppContext } from './server.js';
 
 const DAY_MS = 86_400_000;
@@ -123,6 +124,8 @@ export interface DayCloseReport {
   insideAtClose: Array<{ code: string; name: string; inside: number }>;
   alerts: { open: number; byKind: Record<string, number> };
   manualEntries: Array<{ at: string; credentialId: string | null; device: string; zone: string; reason: string; by: string }>;
+  /** Latencia de validación por turno cerrado (KPI de puerta; sale de `shift_end.totals.latency`). */
+  validationLatency: Array<{ device: string; zone: string; startedAt: string; endedAt: string; samples: number; p50Ms: number; p95Ms: number; maxMs: number }>;
 }
 
 export function dayCloseReport(ctx: AppContext, date?: string, now = Date.now()): DayCloseReport {
@@ -141,7 +144,15 @@ export function dayCloseReport(ctx: AppContext, date?: string, now = Date.now())
   const byReason: Record<string, number> = {};
   const totals = { scans: events.length, entries: 0, exits: 0, denied: 0, alerts: 0, manual: 0 };
   const manualEntries: DayCloseReport['manualEntries'] = [];
+  const validationLatency: DayCloseReport['validationLatency'] = [];
   for (const e of events) {
+    const meta = deviceEventMeta(e);
+    // El `manual` lo manda el scanner sin esquema: solo números finitos y una fecha válida entran al informe.
+    const l = meta?.type === 'shift_end' ? meta.totals?.latency : undefined;
+    if (meta?.type === 'shift_end' && l && [l.samples, l.p50Ms, l.p95Ms, l.maxMs].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) {
+      const startedAt = typeof meta.startedAt === 'string' && !Number.isNaN(Date.parse(meta.startedAt)) ? meta.startedAt : '';
+      validationLatency.push({ device: devName(e.deviceId), zone: e.zone, startedAt, endedAt: e.at, samples: l.samples, p50Ms: l.p50Ms, p95Ms: l.p95Ms, maxMs: l.maxMs });
+    }
     const g = gate.get(e.deviceId) ?? { deviceId: e.deviceId, name: devName(e.deviceId), zone: e.zone, entries: 0, exits: 0, denied: 0, manual: 0, alerts: 0 };
     byReason[e.reasonCode] = (byReason[e.reasonCode] ?? 0) + 1;
     if (isEntry(e)) {
@@ -165,12 +176,16 @@ export function dayCloseReport(ctx: AppContext, date?: string, now = Date.now())
     byReason,
     insideAtClose: config.zones.filter((z) => z.tracksExit).map((z) => ({ code: z.code, name: z.name, inside: inside[z.code] ?? 0 })),
     alerts: { open: ctx.alerts.countOpen(), byKind: ctx.alerts.countByKind(from, to) },
-    manualEntries
+    manualEntries,
+    validationLatency
   };
 }
 
 export function csvEscape(v: unknown): string {
-  const s = v === null || v === undefined ? '' : String(v);
+  let s = v === null || v === undefined ? '' : String(v);
+  // Inyección de fórmulas (texto que llega de un dispositivo o de un operador): una celda que
+  // empieza por = + - @ (o tabulador/retorno) se abre como texto. Los números se dejan tal cual.
+  if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -189,7 +204,8 @@ export function dayCloseCsv(r: DayCloseReport): string {
     toCsv(r.byRole.map((x) => ({ seccion: 'rol', ...x }))),
     toCsv(r.insideAtClose.map((x) => ({ seccion: 'dentro_al_cierre', ...x }))),
     toCsv(Object.entries(r.byReason).map(([reasonCode, n]) => ({ seccion: 'motivo', reasonCode, n }))),
-    toCsv(r.manualEntries.map((m) => ({ seccion: 'ingreso_manual', ...m })), ['seccion', 'at', 'credentialId', 'device', 'zone', 'reason', 'by'])
+    toCsv(r.manualEntries.map((m) => ({ seccion: 'ingreso_manual', ...m })), ['seccion', 'at', 'credentialId', 'device', 'zone', 'reason', 'by']),
+    toCsv(r.validationLatency.map((x) => ({ seccion: 'latencia_turno', ...x })), ['seccion', 'device', 'zone', 'startedAt', 'endedAt', 'samples', 'p50Ms', 'p95Ms', 'maxMs'])
   ];
   return parts.join('\n');
 }

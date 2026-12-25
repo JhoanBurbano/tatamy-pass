@@ -1,6 +1,6 @@
 # Eventos clave del producto — Tatami Pass
 
-Qué hechos del producto importan para entender si funciona, dónde quedan registrados hoy y cómo se leen. Sirve para el caso de portfolio, para el informe del evento y para cualquier tablero futuro.
+Qué hechos del producto importan para entender si funciona, dónde quedan registrados hoy y cómo se leen. Las definiciones de los KPIs están en [KPIS.md](KPIS.md). Sirve para el caso de portfolio, para el informe del evento y para cualquier tablero futuro.
 
 ## Decisión: no se añade telemetría de terceros
 
@@ -43,7 +43,7 @@ Todas son filas de `scan_events` con `decision` y `reasonCode` (`packages/core/s
 | Excepción autorizada | evento `exception` (`authorizedBy`, `overrides`) | ¿Cuántas veces un supervisor pasó por encima de la app? |
 | Rechazo | `DENY` / `REVOKED`, `ZONE_NOT_ALLOWED`, `ANTI_PASSBACK`, `BAD_SIGNATURE`, `EXPIRED`, `DAY_NOT_ALLOWED`… | ¿Qué está frenando la entrada? ¿Hay intentos de fraude? |
 | QR usado en dos puertas | `ALERT` / `DUPLICATE` | ¿Hay credenciales fotocopiadas? (abre alerta) |
-| Latencia de validación | `elapsedMs` en el resultado (no se persiste) | ¿La puerta decide en menos de 300 ms sin red? (`npm run simulate` da p50/p95) |
+| Latencia de validación | `elapsedMs` de cada decisión; el cierre de turno manda `shift_end.totals.latency` (`samples`, `p50Ms`, `p95Ms`, `maxMs`) | ¿La puerta decide en menos de 300 ms sin red? (KPI 1 de [KPIS.md](KPIS.md); `npm run simulate` da p50/p95 de laboratorio) |
 | Inicio y fin de turno | `EVENT` / `shift_start`, `shift_end` (con totales) | ¿Quién estuvo en cada puerta y cuánto validó? |
 | Cambio de zona o modo | `EVENT` / `zone_change`, `mode_change` (con quién autorizó) | ¿Se movió una puerta durante el día? |
 
@@ -71,6 +71,7 @@ Todas son filas de `scan_events` con `decision` y `reasonCode` (`packages/core/s
 | Pendientes por enviar | `pending_count` que reporta cada scanner | Puertas en vivo, Dispositivos |
 | Tasa de rechazo por motivo | `DENY` agrupado por `reasonCode` | Informe del día (`/reports`), Alertas |
 | Tiempo de atención de alertas | `resolved_at − at` | Alertas, Auditoría |
+| Latencia de validación por turno | `shift_end.totals.latency` | Cierre del día (`/reports/day-close` → `validationLatency`, CSV `latencia_turno`) |
 
 ## Cómo consultarlo
 

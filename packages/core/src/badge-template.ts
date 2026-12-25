@@ -170,9 +170,30 @@ export interface BadgeTemplate {
    * `maskDocument` es opcional para que las plantillas guardadas antes sigan valiendo
    * (ausente = documento completo, como se imprimía).
    */
-  privacy: { printDocument: boolean; printEps: boolean; printEmergency: boolean; maskDocument?: boolean };
+  privacy: BadgePrivacyRule & {
+    /**
+     * Excepciones por rol (código del rol → lo que cambia frente a la regla general). Ej.: imprimir
+     * el contacto de emergencia solo a COMP, o el documento completo solo a STAFF. Opcional.
+     */
+    byRole?: Record<string, Partial<BadgePrivacyRule>>;
+  };
   /** Opcional: fondo de arte por lado con los datos encima (ver `BadgeArtwork`). */
   artwork?: BadgeArtwork;
+}
+
+/** Qué datos personales se imprimen para un rol (regla general o excepción ya resuelta). */
+export interface BadgePrivacyRule { printDocument: boolean; printEps: boolean; printEmergency: boolean; maskDocument?: boolean }
+
+const PRIVACY_KEYS = ['printDocument', 'maskDocument', 'printEps', 'printEmergency'] as const;
+
+/** Regla de privacidad efectiva para un rol: la general con la excepción del rol encima. */
+export function privacyFor(template: BadgeTemplate, roleCode?: string): BadgePrivacyRule {
+  const { byRole, ...base } = template.privacy;
+  const over = roleCode ? byRole?.[roleCode] : undefined;
+  if (!over) return base;
+  const out: BadgePrivacyRule = { ...base };
+  for (const k of PRIVACY_KEYS) if (typeof over[k] === 'boolean') out[k] = over[k] as boolean;
+  return out;
 }
 
 /** Lo que el renderer necesita de una persona (el host lo arma desde `persons` según `privacy`). */
@@ -358,6 +379,17 @@ export function validateBadgeTemplate(input: unknown): TemplateError[] {
   else {
     for (const k of ['printDocument', 'printEps', 'printEmergency'] as const) if (typeof t.privacy[k] !== 'boolean') err(`privacy.${k}`, 'Indica sí o no.');
     if (t.privacy.maskDocument !== undefined && typeof t.privacy.maskDocument !== 'boolean') err('privacy.maskDocument', 'Indica sí o no.');
+    if (t.privacy.byRole !== undefined) {
+      if (!isObj(t.privacy.byRole)) err('privacy.byRole', 'Las excepciones por rol deben ser una lista por código de rol.');
+      else for (const [role, rule] of Object.entries(t.privacy.byRole)) {
+        if (!/^[A-Z0-9_]{1,12}$/.test(role)) err(`privacy.byRole.${role}`, 'El código del rol lleva solo mayúsculas, números y guion bajo.');
+        if (!isObj(rule)) { err(`privacy.byRole.${role}`, 'Indica qué cambia para este rol.'); continue; }
+        for (const [k, v] of Object.entries(rule)) {
+          if (!(PRIVACY_KEYS as readonly string[]).includes(k)) err(`privacy.byRole.${role}.${k}`, 'Ese dato no se puede configurar por rol.');
+          else if (typeof v !== 'boolean') err(`privacy.byRole.${role}.${k}`, 'Indica sí o no.');
+        }
+      }
+    }
   }
   if (t.artwork !== undefined) validateArtwork(t.artwork, t, err);
   return errors;
@@ -461,7 +493,7 @@ export function resolveBadgeFields(template: BadgeTemplate, cred: Credential, pe
     let value = '';
     switch (f.source) {
       case 'person.name': value = cred.displayName; break;
-      case 'person.document': value = template.privacy.printDocument ? (template.privacy.maskDocument ? maskDocument(person?.documentNumber) : person?.documentNumber ?? '') : ''; break;
+      case 'person.document': { const p = privacyFor(template, cred.roleCode); value = p.printDocument ? (p.maskDocument ? maskDocument(person?.documentNumber) : person?.documentNumber ?? '') : ''; break; }
       case 'person.club': value = cred.club ?? ''; break;
       case 'person.delegation': value = person?.delegation ?? ''; break;
       case 'credential.category': value = config.ageCategories.find((c) => c.code === cred.categoryCode)?.name ?? cred.categoryCode ?? ''; break;
@@ -494,10 +526,27 @@ export function roleBandStyle(template: BadgeTemplate, roleCode: string, config:
   return { color: useDefault ? template.colors.roleBandDefault : role!.color, icon: band.icons[roleCode] ?? band.icons['*'] ?? 'none', name: (role?.name ?? roleCode).toUpperCase() };
 }
 
-/** Aplica `privacy` a los datos de la persona: lo que no se imprime no llega al renderer. */
-export function filterPersonForBadge(template: BadgeTemplate, person: Person | undefined): BadgePersonData | undefined {
+/**
+ * Tarjetas de datos personales del reverso (contacto de emergencia y EPS) para una credencial: se
+ * dibujan si la tarjeta está visible en la plantilla **y** la privacidad efectiva del rol la permite.
+ * Sin el dato, la tarjeta sale con "—" (la persona no lo dio). `person` ya filtrado por `filterPersonForBadge`.
+ */
+export function badgeBackCards(template: BadgeTemplate, roleCode: string, person: BadgePersonData | undefined): Array<{ kind: 'emergency' | 'eps'; label: string; icon: BadgeIcon; lines: string[] }> {
+  const p = privacyFor(template, roleCode);
+  const b = template.back;
+  const out: Array<{ kind: 'emergency' | 'eps'; label: string; icon: BadgeIcon; lines: string[] }> = [];
+  if (b.emergencyContact.visible && p.printEmergency) out.push({ kind: 'emergency', label: b.emergencyContact.label, icon: b.emergencyContact.icon, lines: person?.emergencyContact ? [person.emergencyContact.name, person.emergencyContact.phone] : ['—'] });
+  if (b.eps.visible && p.printEps) out.push({ kind: 'eps', label: b.eps.label, icon: b.eps.icon, lines: person?.eps ? [person.eps.name, person.eps.regime ?? ''].filter(Boolean) : ['—'] });
+  return out;
+}
+
+/**
+ * Aplica `privacy` (con la excepción del rol, si la hay) a los datos de la persona: lo que no se
+ * imprime no llega al renderer.
+ */
+export function filterPersonForBadge(template: BadgeTemplate, person: Person | undefined, roleCode?: string): BadgePersonData | undefined {
   if (!person) return undefined;
-  const p = template.privacy;
+  const p = privacyFor(template, roleCode);
   return {
     documentNumber: p.printDocument ? (p.maskDocument ? maskDocument(person.documentNumber) : person.documentNumber) : undefined,
     delegation: person.delegation,

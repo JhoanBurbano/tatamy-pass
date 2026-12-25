@@ -234,3 +234,12 @@ textarea { resize: vertical; }
 .spinner { display: flex; align-items: center; gap: 10px; padding: 14px 4px; }
 .spinner .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--blue-soft); border-top-color: var(--blue); animation: spin 0.8s linear infinite; flex: none; }
 @media (prefers-reduced-motion: reduce) { .spinner .spin { animation: none; } }
+
+/* Privacidad por rol (Diseño de la credencial) */
+.role-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; border: 1px solid rgba(0,0,0,.15); }
+.info-box { background: var(--blue-soft); color: var(--blue-ink); border-radius: 10px; padding: 10px 14px; font-size: 14px; }
+.priv-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.priv-role { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px 10px; margin: 0; display: grid; gap: 6px; min-width: 0; }
+.priv-role legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+.priv-role label { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; }
+.priv-role select { min-width: 0; width: 100%; }

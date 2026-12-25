@@ -41,7 +41,7 @@ const creds: PrintableCredential[] = people.map(([name, roleCode, club, category
     emergencyContact: { name: `Contacto de ${first}`, phone: `+57 310 ${String(234_5678 + i * 11).replace(/(\d{3})(\d{4})/, '$1 $2')}` },
     eps: { name: ['EPS Sura', 'Sanitas', 'Nueva EPS', 'Compensar'][i % 4], regime: i % 3 === 0 ? 'Régimen Subsidiado' : 'Régimen Contributivo' }
   };
-  return { ...base, token: signCredentialToken(base, key), person: filterPersonForBadge(template, person) };
+  return { ...base, token: signCredentialToken(base, key), person: filterPersonForBadge(template, person, base.roleCode) };
 });
 
 const outDir = join(HERE, '..', 'out');

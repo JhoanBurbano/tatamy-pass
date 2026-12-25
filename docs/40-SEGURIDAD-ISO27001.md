@@ -42,9 +42,9 @@ Leyenda de la columna "Quién": **S** = lo cumple el software; **O** = lo cumple
 | 5.28 | Recolección de evidencia | S | Log de auditoría encadenado por hash, exportable y verificable. | Export firmado del `AuditRecord` + script de verificación. |
 | 5.29 | Seguridad durante la disrupción | S/O | Tres niveles de resiliencia, standby, modo degradado (`00 §2, §9`). | Resultado del simulacro T-7. |
 | 5.30 | Preparación TIC para continuidad | S/O | Simulacro obligatorio 7 días antes; plan de energía. | Acta del simulacro con tiempos medidos. |
-| 5.31 | Requisitos legales | O | Ley 1581/2012, Decreto 1377/2013 (§7). | Aviso de privacidad publicado; registro de consentimientos. |
+| 5.31 | Requisitos legales | O | Ley 1581/2012, Decreto 1377/2013 (§7). | Aviso de privacidad publicado (formulario y página `/privacidad` de la nube); registro de consentimientos. |
 | 5.33 | Protección de registros | S | Append-only, hash encadenado, backups cifrados. | Verificación de cadena; log de backups. |
-| 5.34 | Privacidad y PII | S | Cifrado de campos sensibles, retención 90 días, purga automática, derechos ARCO. | Log de purga; registro de solicitudes ARCO. |
+| 5.34 | Privacidad y PII | S | Cifrado de campos sensibles, retención 90 días, purga automática, derechos ARCO. Qué se imprime en la credencial lo decide la plantilla (`privacy`, con excepciones por rol `privacy.byRole`; `privacyFor` en core). Las páginas de la nube con datos de una persona llevan `X-Robots-Tag: noindex`. | Log de purga; registro de solicitudes ARCO; auditoría `BADGE_TEMPLATE_UPDATED` con la privacidad vigente. |
 | 5.36 | Cumplimiento de políticas | O | Checklist de auditoría previa (§9). | Checklist firmado. |
 | 5.37 | Procedimientos operativos documentados | S | `50-OPERACION.md` y `60-MANUALES-POR-ROL.md`. | Documentos versionados. |
 
@@ -423,7 +423,7 @@ Marcar cada ítem con fecha y responsable. Se archiva como evidencia.
 - [ ] Sin cuentas personales ni apps de chat en los scanners.
 
 **Datos personales**
-- [ ] Aviso de privacidad publicado en el formulario con la versión vigente.
+- [ ] Aviso de privacidad publicado en el formulario y en `/privacidad` con la versión vigente.
 - [ ] Consentimientos de menores completos (reporte "menores sin consentimiento" = 0).
 - [ ] Datos importados de SportData con correo informativo enviado.
 - [ ] Canal `datos@` operativo y asignado al Coordinador.

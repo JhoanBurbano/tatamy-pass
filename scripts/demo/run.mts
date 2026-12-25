@@ -59,7 +59,7 @@ if (!existsSync(join(ROOT, 'apps', 'host', 'public', 'admin', 'index.html'))) {
 const app = await buildApp({
   dbPath: join(DIR, 'tatami.db'), config, signingKey: key, configPath: join(DIR, 'event.config.json'),
   backupsDir: join(DIR, 'backups'), backupsDir2: null, logger: false,
-  cloud: { intervalMinutes: 0 }, piiPassphrase: 'demo-solo-datos-inventados'
+  cloud: { intervalMinutes: 0 }, piiPassphrase: 'demo-solo-datos-inventados', demo: true
 });
 const ctx = app.ctx;
 

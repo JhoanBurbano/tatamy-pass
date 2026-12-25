@@ -165,7 +165,7 @@ export const registerPrintRoutes: RouteModule = (app, ctx, g) => {
       delegation: s.delegation ?? 'Bogotá D.C. - Cundinamarca', emergencyContact: s.emergencyContact ?? { name: 'María Fernanda Pérez', phone: '+57 310 234 5678' }, eps: s.eps ?? { name: 'EPS Sura', regime: 'Régimen Contributivo' }
     };
     const { buildCredentialsPdf } = await import('@tatami/print/dist/pdf.js');
-    const pdf = await buildCredentialsPdf([{ ...cred, token: signCredentialToken(cred, key), person: filterPersonForBadge(template, person) }], ctx.config, { template, layout: layoutOf(b.layout ?? 'duplex') });
+    const pdf = await buildCredentialsPdf([{ ...cred, token: signCredentialToken(cred, key), person: filterPersonForBadge(template, person, cred.roleCode) }], ctx.config, { template, layout: layoutOf(b.layout ?? 'duplex') });
     if (b.format === 'png') {
       const png = await pdfToPng(pdf);
       if (!png) return reply.code(406).send({ error: 'Este equipo no puede convertir el PDF a imagen (falta poppler). Se muestra el PDF.' });

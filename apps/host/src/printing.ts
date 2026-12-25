@@ -9,7 +9,7 @@ import type { CredentialRow } from './repos.js';
 import type { AppContext } from './server.js';
 
 export function printableCredentials(ctx: AppContext, creds: CredentialRow[], template: BadgeTemplate = ctx.badgeTemplate.get()) {
-  return creds.map((c) => ({ ...c, person: filterPersonForBadge(template, ctx.persons.byId(c.personId)), photo: ctx.photos.read(c.photoUrl) }));
+  return creds.map((c) => ({ ...c, person: filterPersonForBadge(template, ctx.persons.byId(c.personId), c.roleCode), photo: ctx.photos.read(c.photoUrl) }));
 }
 
 /** PDF de credenciales con la plantilla vigente del host. */

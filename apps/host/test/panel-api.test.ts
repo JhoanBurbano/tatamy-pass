@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createDefaultConfig, generateKeyPair, type ScanEvent } from '@tatami/core';
+import { buildDeviceEvent, createDefaultConfig, generateKeyPair, type ScanEvent } from '@tatami/core';
 import { buildApp } from '../src/server.js';
 import { seedCredentials } from '../src/seed-data.js';
-import { dayRange, localDate } from '../src/reports.js';
+import { csvEscape, dayRange, localDate } from '../src/reports.js';
 import { purgePii } from '../src/purge.js';
 
 const key = generateKeyPair('ktest');
@@ -194,6 +194,36 @@ describe('puertas en vivo y cierre del día', () => {
     const after = (await app.inject({ method: 'GET', url: '/live', headers: auth('coord') })).json();
     expect(after.kpis.entriesToday).toBe(before.kpis.entriesToday + 1);
     expect(after.kpis.uniquePersonsToday).toBe(3);
+  });
+
+  it('latencia de validación por turno en el cierre del día (KPI)', async () => {
+    const totals = { scans: 4, entries: 3, exits: 1, denied: 1, deniedByReason: {}, alerts: 1, manual: 1, exceptions: 0, pending: 0 };
+    const end = buildDeviceEvent({ deviceId, seq: 8, zone: 'T', at: new Date(Date.now() - 5_000).toISOString(), meta: {
+      type: 'shift_end', reason: 'Fin de turno', by: 'Ana', gate: 'Tatamis', zone: 'T', mode: 'IN', startedAt: new Date(Date.now() - 3_600_000).toISOString(),
+      totals: { ...totals, latency: { samples: 4, p50Ms: 18.5, p95Ms: 42, maxMs: 60 } }
+    } });
+    expect((await app.inject({ method: 'POST', url: '/sync/events', headers: devAuth(), payload: { events: [end] } })).statusCode).toBe(200);
+    const rep = (await app.inject({ method: 'GET', url: '/reports/day-close', headers: auth('audit') })).json();
+    expect(rep.validationLatency).toEqual([expect.objectContaining({ device: 'Tatamis', zone: 'T', samples: 4, p50Ms: 18.5, p95Ms: 42, maxMs: 60 })]);
+    const csv = (await app.inject({ method: 'GET', url: '/reports/day-close?format=csv', headers: auth('audit') })).body;
+    expect(csv).toContain('latencia_turno,Tatamis,T,');
+    // un shift_end con valores que no son números no entra al informe
+    const bad = buildDeviceEvent({ deviceId, seq: 9, zone: 'T', at: new Date(Date.now() - 4_000).toISOString(), meta: {
+      type: 'shift_end', reason: 'Fin de turno', by: 'Ana', gate: 'Tatamis', zone: 'T', mode: 'IN', startedAt: '=HYPERLINK("x")',
+      totals: { ...totals, latency: { samples: 1, p50Ms: '=1+1' as unknown as number, p95Ms: 1, maxMs: 1 } }
+    } });
+    expect((await app.inject({ method: 'POST', url: '/sync/events', headers: devAuth(), payload: { events: [bad] } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/reports/day-close', headers: auth('audit') })).json().validationLatency).toHaveLength(1);
+  });
+
+  it('CSV: neutraliza fórmulas y deja los números', () => {
+    expect(csvEscape('=1+1')).toBe("'=1+1");
+    expect(csvEscape('@SUM(A1)')).toBe("'@SUM(A1)");
+    expect(csvEscape('-300')).toBe('-300');
+    expect(csvEscape(-300)).toBe('-300');
+    expect(csvEscape('+cmd|x')).toBe("'+cmd|x");
+    expect(csvEscape('QR dañado')).toBe('QR dañado');
+    expect(csvEscape('=a,b')).toBe(`"'=a,b"`);
   });
 
   it('helpers de zona horaria', () => {

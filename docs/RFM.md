@@ -1,0 +1,25 @@
+# RFM (listo para mercado) — Tatami Pass
+
+Checklist común de los productos del portfolio, adaptada a una app operativa: la "primera pantalla" es el login del panel (para la organización) y el sitio de inscripción (para el público); la demo es `npm run demo`. Revisada el 25 de diciembre de 2026 sobre la rama del PR, en local (host de demo `:8788`, scanner `:5180`, inscripción con `next dev` y SQLite). **Resultado: 8 de 11 cumplidos; 3 pendientes del dueño.**
+
+| # | Criterio | Estado | Evidencia |
+|---|---|---|---|
+| 1 | Propuesta de valor clara en la primera pantalla; CTA único y funcional | ✅ | Login del panel: "Acreditación y control de accesos del evento: puertas en vivo, credenciales, alertas e impresión, aunque no haya internet" y un solo botón "Entrar". Inscripción: el formulario es la portada y "Enviar inscripción" es el único CTA. Sin enlaces a `#`, sin mailto ni WhatsApp. |
+| 2 | Demo o prueba sin credenciales reales | ✅ | `npm run demo` ([DEMO.md](DEMO.md)): 2.000 personas inventadas en `.demo/`, clave efímera; el login de la demo dice "Demo con datos inventados. Entra con admin / admin123" solo cuando el host corre en modo demo (`/health` → `demo: true`). |
+| 3 | Sin métricas, testimonios, logos de clientes ni fechas inventadas | ✅ | Ninguna cifra de uso en el producto. Las metas de [KPIS.md](KPIS.md) vienen del PRD y las líneas base dicen "por medir". Los logos de ejemplo de la credencial no se imprimen (PR #1). La imagen para compartir no promete tiempos ni filas. |
+| 4 | Legal mínimo: privacidad (y términos si hay registro o cobro); consentimiento para Clarity | Parcial: privacidad ✅ · Clarity N/A · términos pendientes del dueño | `/privacidad` publica el aviso que redacta la coordinación más lo que hace el sistema; enlazada en el pie; consentimiento obligatorio en el formulario (y del acudiente para menores). No hay Clarity ni cookies de analítica, así que no hay banner. Términos: la inscripción no cobra, pero los clubes crean cuenta (portal de club), así que hacen falta; los redacta la organización (no se inventan aquí). |
+| 5 | SEO y compartir: title, description, og:image 1200×630, favicon, sitemap/robots | ✅ | Inscripción: `title`, `description`, Open Graph, `opengraph-image` (PNG 1200×630 comprobado), `icon.svg`, `robots.txt` (indexa `/` y `/privacidad`; bloquea panel, API, estado, credencial y confirmación). Sin sitemap: el sitio público tiene dos páginas indexables. Panel y scanner viven en la LAN de la sede: no se indexan. |
+| 6 | Estados vacíos, de carga y de error; 404 propia | ✅ | Inscripción: `not-found.tsx` en español con salida a inscripción y estado (HTTP 404 comprobado). Panel: rutas inexistentes o fuera del rol avisan y redirigen; vista previa de la credencial con esqueleto, error y carga (PR #1); "todavía ninguna" en copias. Scanner: sin conexión, pendientes y lista vacía con texto humano. |
+| 7 | Móvil 375 px y escritorio 1440 px sin desbordes | ✅ | Medido con `scrollWidth == clientWidth`: inscripción (`/`, `/privacidad`, 404) y login del panel a 375; panel (Puertas, Dispositivos, Diseño de la credencial con la nueva privacidad por rol) a 1440; scanner a 390×844 (PR #1). |
+| 8 | Lighthouse móvil ≥ 90 en las cuatro categorías | Pendiente del dueño | Debe correrse sobre el despliegue de Vercel con la base Neon real; este PR no despliega. Panel y scanner no aplican (red local, sin SEO); su rendimiento se mide con el KPI de latencia. |
+| 9 | Analítica: Vercel Analytics activo; Clarity listo tras consentimiento | Pendiente del dueño (decisión) | Por diseño no hay analítica de terceros ([EVENTOS.md](EVENTOS.md)): la puerta funciona sin red y se manejan datos de menores. Los KPIs salen de los registros propios (`scan_events`, `audit`). Si la organización quiere medir visitas del formulario público, Vercel Analytics (sin cookies) se activa en el proyecto de Vercel; no se hizo aquí. No se creó ningún proyecto de Clarity. |
+| 10 | Lint, tipos, tests y build en verde; consola limpia | ✅ | `npm run check` (test + build + typecheck + docs:gen sin diff + enlaces) y e2e en el PR. Consola del panel y de la inscripción sin errores en el recorrido (solo el 404 esperado de la página inexistente). |
+| 11 | README con cómo correrlo, desplegarlo y la demo | ✅ | [README.md](../README.md): "Correr en 5 minutos", demo en un comando y enlaces a despliegue en la nube ([85](85-DESPLIEGUE-NUBE.md)) y app de escritorio ([86](86-APP-ESCRITORIO.md)). |
+
+## Pendientes del dueño
+
+1. **Lighthouse móvil** del sitio de inscripción una vez desplegado en Vercel.
+2. **Decisión sobre analítica** del formulario público (Vercel Analytics sí o no). La puerta no lleva analítica en ningún caso.
+3. **Términos y condiciones** del portal de club (los clubes crean cuenta); los redacta la organización.
+4. Texto final del **aviso de privacidad** (responsable, contacto, finalidad) en Panel › Evento, y **logo del evento** para la imagen de compartir.
+5. **Líneas base** de los KPIs en el simulacro D−7 y **prueba con 5 voluntarios** ([USABILIDAD.md](USABILIDAD.md)).

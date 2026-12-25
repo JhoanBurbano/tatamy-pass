@@ -31,6 +31,15 @@ tatami-pass/
 └── .github/workflows/ci.yml   install · test · build · simulate · audit
 ```
 
+## Demo en un comando
+
+```bash
+npm install
+npm run demo     # host + panel en http://localhost:8788/admin (admin/admin123) · scanner en http://localhost:5180
+```
+
+Datos inventados en una base aparte (`.demo/`), clave de firma efímera y tráfico en vivo. Teclas del scanner: `1` válido · `2` anti-passback · `3` revocado · `4` firma alterada. Guía y URLs para grabar: [`docs/DEMO.md`](docs/DEMO.md). Producto, KPIs y usabilidad: [`docs/AUDITORIA-PRODUCTO.md`](docs/AUDITORIA-PRODUCTO.md), [`docs/KPIS.md`](docs/KPIS.md), [`docs/USABILIDAD.md`](docs/USABILIDAD.md), [`docs/RFM.md`](docs/RFM.md).
+
 ## Correr en 5 minutos
 
 ```bash

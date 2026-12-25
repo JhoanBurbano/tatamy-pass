@@ -67,7 +67,12 @@ export interface ShiftTotals {
   manual: number;
   exceptions: number;
   pending: number;
+  /** Tiempo que tardó el scanner en decidir durante el turno (KPI de validación). Opcional: turnos viejos no lo traen. */
+  latency?: LatencyStats;
 }
+
+/** Percentiles de latencia de validación en milisegundos. `samples` = decisiones medidas. */
+export interface LatencyStats { samples: number; p50Ms: number; p95Ms: number; maxMs: number }
 
 export type ManualMeta =
   | { type: 'manual_entry'; reasonCode: string; reason: string; by: string }
