@@ -7,6 +7,7 @@ import {
   toScanEvent, verifyToken, type Credential, type EventConfig, type ScanEvent, type ScanResult, type ScanSource
 } from '@tatami/core';
 import { db, getSetting, nextLocalSeq, recentScansFor, type DeviceSettings } from './db.js';
+import { recordLatency } from './lib/latency.js';
 
 export interface ScanOutcome {
   result: ScanResult;
@@ -95,5 +96,7 @@ export async function processInput(raw: string, dev: DeviceSettings, config: Eve
   const event = toScanEvent({ deviceId: dev.deviceId, seq, zone: dev.zone, direction: opts.direction, at: nowMs, result, credentialId: credential?.id ?? null, manual: manualField(opts.override ?? opts.manual) });
   await db.scans.put({ ...event, synced: 0 });
 
-  return { result, credential, elapsedMs: performance.now() - t0, at: event.at, inputId, event, direction: event.direction };
+  const elapsedMs = performance.now() - t0;
+  recordLatency(elapsedMs);
+  return { result, credential, elapsedMs, at: event.at, inputId, event, direction: event.direction };
 }

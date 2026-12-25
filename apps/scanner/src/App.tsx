@@ -10,6 +10,7 @@ import { loadPrefs, prefsClassName, savePrefs, type UiPrefs } from './lib/prefs.
 import { normalizeMode } from './lib/mode.js';
 import { disableKiosk, enableKiosk, kioskEnabled } from './kiosk.js';
 import { recordDeviceEvent } from './device-events.js';
+import { latencySince } from './lib/latency.js';
 import { applyUpdate, isStandalone, onUpdateAvailable } from './pwa.js';
 import { Enroll } from './screens/Enroll.js';
 import { Pin } from './screens/Pin.js';
@@ -208,7 +209,7 @@ export function App() {
       const s = endSummaryRef.current;
       await recordDeviceEvent(device, {
         type: 'shift_end', by: session.operator ?? device.name, gate: device.name, zone: device.zone, mode: normalizeMode(device.mode),
-        startedAt: new Date(session.shiftStartedAt).toISOString(), totals: totalsOf(s)
+        startedAt: new Date(session.shiftStartedAt).toISOString(), totals: { ...totalsOf(s), latency: latencySince(session.shiftStartedAt) }
       });
       void syncClient.tick(true);
     }
