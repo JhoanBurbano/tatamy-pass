@@ -19,7 +19,13 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: '3mb' } },
   images: { remotePatterns: [{ protocol: 'https', hostname: '*.public.blob.vercel-storage.com' }] },
   async headers() {
-    return [{ source: '/(.*)', headers: securityHeaders }];
+    // Páginas con datos de una persona (llegan por correo o WhatsApp): aunque alguien publique el
+    // enlace, no se indexan. robots.txt solo lo pide; esta cabecera lo exige a los buscadores.
+    const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    return [
+      { source: '/(.*)', headers: securityHeaders },
+      ...['/estado/:path+', '/credencial/:path*', '/confirmar/:path*', '/panel/:path*', '/panel', '/import'].map((source) => ({ source, headers: noindex }))
+    ];
   }
 };
 

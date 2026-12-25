@@ -4,7 +4,8 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Inscripción · Campeonato Nacional de Taekwondo ITF 2026',
-  description: 'Inscripción en línea con Tatami Pass'
+  description: 'Inscríbete en línea, recibe tu credencial con QR firmado y preséntala en la puerta del evento.',
+  openGraph: { title: 'Inscripción · Tatami Pass', description: 'Inscríbete en línea, recibe tu credencial con QR firmado y preséntala en la puerta del evento.', type: 'website', locale: 'es_CO' }
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -20,7 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <nav><a href="/">Inscripción</a><a href="/estado">Consultar estado</a><a href="/panel">Panel</a></nav>
         </header>
         <main className="main">{children}</main>
-        <footer className="footer">Tus datos se usan solo para la acreditación del evento y se borran 90 días después (Ley 1581 de 2012).</footer>
+        <footer className="footer">Tus datos se usan solo para la acreditación del evento y se borran 90 días después (Ley 1581 de 2012). <a href="/privacidad">Aviso de privacidad</a></footer>
       </body>
     </html>
   );
