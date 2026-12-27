@@ -18,14 +18,17 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Runner fijo en ubuntu-24.04: ubuntu-latest pasó a 26.04 y Playwright aún no
+# instala Chromium ahí. Node 22: Node 20 ya no tiene soporte y tar 8 (override
+# de seguridad, lo usan node-gyp y electron-builder) exige Node ≥ 22.
 env:
-  NODE_VERSION: 20
+  NODE_VERSION: 22
   NEXT_TELEMETRY_DISABLED: 1
 
 jobs:
   unit:
     name: Unit + integración + build + audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +58,7 @@ jobs:
 
   simulate:
     name: Simulación de carga (2.000 credenciales, 8 puertas, corte de red)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +77,7 @@ jobs:
   e2e-smoke:
     name: E2E smoke (día del evento)
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +109,7 @@ jobs:
   e2e-full:
     name: E2E completa (nube + host + panel + scanner)
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

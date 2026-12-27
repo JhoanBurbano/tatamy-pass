@@ -35,7 +35,7 @@
   "devDependencies": {
     "@electron/rebuild": "^4.0.1",
     "@types/qrcode": "^1.5.5",
-    "electron": "42.11.15",
+    "electron": "42.11.18",
     "electron-builder": "^26.0.12",
     "playwright": "1.56.1",
     "png2icons": "^2.0.1",

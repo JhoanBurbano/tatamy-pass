@@ -4,7 +4,7 @@
 
 ## 0. Requisitos
 
-- Node 20 o superior, npm 10.
+- Node 20 o superior, npm 10. Para empaquetar la app de escritorio (`dist:*`) hace falta Node 22: `tar` 8, que usan node-gyp y electron-builder, lo exige.
 - Para `better-sqlite3` (módulo nativo) npm descarga un binario precompilado; si no hay binario para tu plataforma necesitas `python3`, `make` y `g++`.
 - Opcional: Docker (solo para `docker compose` del host con Caddy).
 
@@ -301,7 +301,7 @@ Automático: `npx playwright test tc-110 -w e2e` (deja capturas en `design/scree
 
 ## 6. Qué mirar en CI
 
-`.github/workflows/ci.yml` (Node 20, caché de npm):
+`.github/workflows/ci.yml` (Node 22 en `ubuntu-24.04`, caché de npm). El runner va fijo porque `ubuntu-latest` ya es 26.04 y Playwright no instala Chromium ahí; cuando Playwright lo soporte se puede volver a `ubuntu-latest`.
 
 | Job | Cuándo | Qué hace |
 |---|---|---|
@@ -518,4 +518,6 @@ Estado a 2026-10-16 (14 avisos, 1 alto):
 | `vite` / `esbuild` (via `vitepress`) | Solo el servidor de desarrollo del sitio de docs (`docs:dev`) | Un sitio web malicioso lee respuestas del dev server local | No aplica: nunca se expone el dev server; `docs:build` genera estático. |
 | `mermaid` → `katex` | Solo al compilar el sitio de docs | Prototype pollution al renderizar fórmulas | No usamos fórmulas; `vitepress-plugin-mermaid` aún exige mermaid 11. |
 
-Corregidos en esta versión: Electron 42.11.15 (ABI 146), `@fastify/static` 10.1.6, `sharp` 0.35.5. Cómo subir Electron sin romper SQLite: §12 y `docs/86` §7.
+Corregidos en esta versión: Electron 42.11.15 (ABI 146), `@fastify/static` 10.1.6, `sharp` 0.35.5.
+
+Estado a 2026-12-27: `npm audit --audit-level=high` en 0 (quedan avisos moderados y bajos en herramientas de desarrollo). Para llegar ahí, `overrides` del `package.json` raíz fuerzan versiones parcheadas de dependencias transitivas: `tar` ^8.2.1 (node-gyp y electron-builder, solo al empaquetar; misma API CJS), `vite` ^6.4.6 (también para `vitepress`, que pedía vite 5), `zod` ^4.6.7 (incluida la copia que traía `@vercel/blob` → `@vercel/cli-config`), `cross-spawn`, `ws`, `dompurify`, `body-parser`, `es-toolkit` y `parse5`; además Electron 42.11.18 y `jsdom` 29 en el scanner. Ojo al regenerar el lockfile: con un `package-lock.json` existente, npm 11 no aplica bien los overrides anidados; genera el lock desde cero (`npm install --package-lock-only` sin `node_modules`) y comprueba con `npm audit --audit-level=high`. Cómo subir Electron sin romper SQLite: §12 y `docs/86` §7.

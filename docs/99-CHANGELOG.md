@@ -19,6 +19,7 @@
 - `docs/33-DISENO-CREDENCIAL.md` (nuevo), ADR-0009, `docs/32` (opciones de inscripción y campos de persona impresos), `docs/60` (administrador y operador de impresión), `docs/70` (mensajes del editor y del formulario), `docs/80` §5.1.
 
 ### Seguridad
+- CI en verde otra vez: runner fijo en `ubuntu-24.04` (Playwright no instala Chromium en 26.04), Node 22 en CI y `npm audit --audit-level=high` en 0 con overrides de `tar` 8, `vite` 6.4.6, `zod` 4.6.7, `cross-spawn`, `ws`, `dompurify`, `body-parser`, `es-toolkit` y `parse5`; Electron 42.11.18; `jsdom` 29 en el scanner; zod 4 en el servidor MCP. Detalle en `docs/80-COMO-PROBAR.md` §13.
 - Dependencias: Electron 40 → 42.11.15 (corrige GHSA de iframes sandbox; prebuild de better-sqlite3 para ABI 146), `@fastify/static` 10.1.6 (path traversal en listado de directorios), `sharp` 0.35.5 (libvips). `npm audit` queda en 14 avisos, todos en herramientas de desarrollo/empaquetado (electron-builder, vite/esbuild del sitio de docs, mermaid/katex) que no viajan dentro de las apps; detalle y criterio en `docs/80-COMO-PROBAR.md` §13.
 
 ### Añadido
