@@ -78,8 +78,8 @@ La misma demo, abierta en internet para el portfolio, en dos proyectos de Vercel
 
 | Qué | Proyecto | Para qué |
 |---|---|---|
-| Panel del host | `tatami-pass-demo` | Entra con **admin** / **admin123** (el login lo dice). Arriba de cada página: "Demo con datos de ejemplo". |
-| Scanner | `tatami-pass-demo-scanner` | Se enrola solo contra el host de demo. Sin cámara: teclas **1–4** o los botones Válido, Anti-passback, Revocado y Alterado (en el celular se tocan). |
+| Panel del host | [`tatami-pass-demo`](https://tatami-pass-demo.vercel.app) | Entra con **admin** / **admin123** (el login lo dice). Arriba de cada página: "Demo con datos de ejemplo". |
+| Scanner | [`tatami-pass-demo-scanner`](https://tatami-pass-demo-scanner.vercel.app) | Se enrola solo contra el host de demo. Sin cámara: teclas **1–4** o los botones Válido, Anti-passback, Revocado y Alterado (en el celular se tocan). |
 
 Se arma con `npm run demo:vercel` (`scripts/demo/build-vercel.mts`) en `.demo-vercel/` y se publica con `vercel deploy --prod` desde cada carpeta:
 
