@@ -217,11 +217,14 @@ export function Scan({ device, config, operator, onScanned }: { device: DeviceSe
       )}
 
       {DEMO && demoBar && (
+        <>
+        <p className="demo-caption" data-testid="demo-caption">Demo con datos de ejemplo. Toca un estado para simular una lectura.</p>
         <div className="demo-bar" role="group" aria-label="Demo: simular una lectura" data-testid="demo-bar">
           {(Object.keys(DEMO_LABELS) as DemoKind[]).map((k, i) => (
             <button key={k} type="button" className={`demo-btn ${k}`} onClick={() => void demo(k)}><kbd>{i + 1}</kbd>{DEMO_LABELS[k]}</button>
           ))}
         </div>
+        </>
       )}
 
       <button className="btn secondary" type="button" data-testid="open-manual" onClick={() => { primeAudio(); setManualOpen(true); }}>Ingreso manual (ID corto o nombre)</button>
